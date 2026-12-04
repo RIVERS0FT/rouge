@@ -1,11 +1,12 @@
 import {waitForRuntime} from './readiness.ts';
 import {test,expect} from './static-host.ts';
+import {openSoloSetup,redeployIn} from './lobby.ts';
 const added=['skirmisher','grenadier','heavyCavalry','horseArtillery'];
 const roster=['infantry','cavalry','artillery','engineer',...added];
 test('eight unit cards retain exclusive selection, nine tooltip attributes and scrollable launch',async({page})=>{
  await page.setViewportSize({width:1000,height:720});
  await page.goto('/');
- await page.getByTestId('single-player').click();await waitForRuntime(page);
+ await openSoloSetup(page);await waitForRuntime(page);
  const cards=page.locator('.unit-grid .unit-card');
  await expect(cards).toHaveCount(8);
  for(const kind of added){
@@ -51,8 +52,7 @@ test('eight unit cards retain exclusive selection, nine tooltip attributes and s
  await page.keyboard.press('Escape');
  await expect(page.getByRole('tooltip')).toHaveCount(0);
  await page.keyboard.press('Escape');
- await page.getByRole('button',{name:'English',exact:true}).click();
- await page.getByTestId('single-player').click();
+ await redeployIn(page,'English');
  await expect(page.getByTestId('choose-unit-horseArtillery')).toContainText('Horse artillery');
  await expect(page.getByTestId('choose-unit-horseArtillery')).toHaveAttribute('aria-pressed','true');
  await page.getByTestId('begin-campaign').click();

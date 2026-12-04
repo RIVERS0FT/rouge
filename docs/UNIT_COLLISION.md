@@ -1,5 +1,7 @@
 # Battalion ground collision
 
+**职责**　维护兵团占地、地形与房屋约束、局部分离，以及空闲驻军休眠和唤醒。跨地块路线由 [陆海寻路](TERRAIN_NAVIGATION.md) 定义。
+
 The shared terrain flow field still plans travel. A separate fixed-step, local
 circle solver keeps battalions from occupying the same ground position. The
 three rendered soldiers are one battalion footprint, not three physics bodies.
@@ -65,9 +67,7 @@ toward the town centre. Awake troops are not blocked by them.
   same troops. Preplaced neutral guards keep their own rule: they sleep unless a
   country's troops are within one 16-unit cell.
 
-On the 100-AI fully occupied fixture about 60% of the countries' troops are
-pooled; the simulation step is about 30% shorter (collision and combat fall
-most). Regression coverage: `tests/garrison-pool.test.mjs`.
+See the [garrison regression](../tests/garrison-pool.test.mjs) and [100-AI measurements](../records/AI-2026-11-22.md).
 
 This is bounded soft collision, not a global rigid-body packing guarantee.
 Temporary overlap can remain in an extreme crowd, an undersized island or a
@@ -75,13 +75,3 @@ physically blocked corridor. Terrain safety wins over forcing separation. A
 new contact created by a correction may be resolved in the next pass/tick.
 `Engine.collision` exposes candidate/contact counts, greatest encountered
 penetration, terrain-constraint attempts and saturated budget counts for profiling; these are runtime-only.
-
-Local v5 saves retain their schema and namespace. The spatial index, cached
-clearance and diagnostics are not serialized. The LAN rules identifier changes
-to `admin1-groups-terrain-collision-v3`, so clients with different movement rules
-cannot join one another silently.
-
-Regression coverage is in `tests/collision.test.mjs` and
-`tests/collision-integration.test.mjs`, alongside routing/capacity, transport,
-save, replication and real LAN tests. Publication follows the repository's
-main deployment followed by same-commit test/HTTPS verification workflow.

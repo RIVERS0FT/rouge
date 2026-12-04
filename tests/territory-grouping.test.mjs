@@ -13,7 +13,7 @@ test('stable complete-atom partition round trips JSON; malformed, missing, dupli
 });
 test('merge conserves immutable atomic armies, progress, production rate and capacity, deterministically',()=>{
  const state=createTerritoryGrouping(topology),book=ledger(),before=structuredClone({state,book});
- const result=applyTerritoryGrouping(topology,state,book,0,merge(state,['group:B','group:A']));assert.equal(result.ok,true);assert.deepEqual(result.state.groups[0],{id:'group:A',atoms:['A','B'],locked:false});assert.equal(result.state.revision,1);
+ const result=applyTerritoryGrouping(topology,state,book,0,merge(state,['group:B','group:A']));assert.equal(result.ok,true);assert.deepEqual(result.state.groups[0],{id:'group:A',atoms:['A','B'],locked:false,formed:1});assert.equal(result.state.revision,1);
  assert.deepEqual(result.totals,territoryTotals(topology,book));assert.deepEqual({state,book},before);
  assert.deepEqual(result,applyTerritoryGrouping(topology,state,book,0,merge(state,['group:A','group:B'])));
  assert.deepEqual(territoryTotals(topology,book,['A','B']),{troops:3,production:1.5,productionRate:2,capacity:30});
@@ -63,10 +63,28 @@ test('one merge mechanism retains preprocessing locks through dynamic merges and
  assert.deepEqual(united.state.lockedParts,locked.lockedParts);assert.equal(united.state.groups[0].locked,false);
  assert.equal(applyTerritoryGrouping(topology,united.state,book,0,split(united.state,'group:A',['A','C'])).error,'lockedGroup');
  const restored=applyTerritoryGrouping(topology,united.state,book,0,split(united.state,'group:A',['A','B']));assert.equal(restored.ok,true);
- assert.deepEqual(restored.state.groups,locked.groups);assert.deepEqual(restored.state.lockedParts,locked.lockedParts);
+ assert.deepEqual(restored.state.groups.map(({formed,...group})=>group),locked.groups);assert.deepEqual(restored.state.lockedParts,locked.lockedParts);
  assert.equal(validateTerritoryGrouping(topology,JSON.parse(JSON.stringify(restored.state))),true);
  const forged=structuredClone(restored.state);forged.groups[0].locked=false;assert.equal(validateTerritoryGrouping(topology,forged),false);
  // Future rules may deliberately lower the floor using the SAME retained atoms.
  const unlocked=createTerritoryGrouping(topology,locked.groups.map(g=>g.atoms));
  assert.equal(applyTerritoryGrouping(topology,unlocked,book,0,split(unlocked,'group:A',['A'])).ok,true);
+});
+test('a command is stale only when a group it names was formed after the revision its sender saw',()=>{
+ const state=createTerritoryGrouping(topology),book=ledger();book.C.owner=1;book.D.owner=1;
+ // Another country merges first: the older view of A and B is still exact.
+ const theirs=applyTerritoryGrouping(topology,state,book,1,merge(state,['group:C','group:D']));assert.equal(theirs.ok,true);
+ assert.deepEqual(theirs.state.groups.map(g=>[g.id,g.formed]),[['group:A',undefined],['group:B',undefined],['group:C',1],['group:ISLAND',undefined]]);
+ const mine=applyTerritoryGrouping(topology,theirs.state,book,0,merge(state,['group:A','group:B']));assert.equal(mine.ok,true);
+ assert.equal(mine.state.revision,2);assert.equal(mine.state.groups.find(g=>g.id==='group:C').formed,1);assert.equal(mine.state.groups.find(g=>g.id==='group:A').formed,2);
+ // A group formed after the sender's revision, or one that is gone, is not what they chose.
+ assert.equal(applyTerritoryGrouping(topology,mine.state,book,0,split(theirs.state,'group:A',['A'])).error,'staleRevision');
+ assert.equal(applyTerritoryGrouping(topology,mine.state,book,0,merge(theirs.state,['group:B','group:ISLAND'])).error,'staleRevision');
+ assert.equal(applyTerritoryGrouping(topology,mine.state,book,0,{...merge(mine.state,['group:A','group:C']),expectedRevision:3}).error,'staleRevision');
+ assert.equal(applyTerritoryGrouping(topology,mine.state,book,1,split(theirs.state,'group:C',['C'])).ok,true);
+ // Captures re-form only the groups they cut.
+ book.B.owner=1;const cut=reconcileTerritoryOwners(topology,mine.state,book);
+ assert.deepEqual(cut.groups.map(g=>[g.id,g.formed]),[['group:A',3],['group:B',3],['group:C',1],['group:ISLAND',undefined]]);
+ assert.equal(validateTerritoryGrouping(topology,JSON.parse(JSON.stringify(cut))),true);
+ for(const formed of [0,4,1.5,'1',-1]){const forged=structuredClone(cut);forged.groups[3].formed=formed;assert.equal(validateTerritoryGrouping(topology,forged),false,String(formed));}
 });

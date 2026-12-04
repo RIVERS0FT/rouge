@@ -1,5 +1,7 @@
 # Muted historical political-map palette
 
+**职责**　维护势力色的分配、中立色，以及地图、单位、HUD 的配色一致性和可读性。地表叠加与边界绘制见 [地表与边界绘制](MAP_SURFACES.md)。
+
 The visual direction is Victoria 3's muted nineteenth-century political-map presentation: dusty blue, faded brick, old ochre, violet, sage and rose over warm neutral land and a slate sea. This is an original palette, not an exact recreation, country-color mapping or extracted game asset.
 
 Public screenshot references inspected for overall style:

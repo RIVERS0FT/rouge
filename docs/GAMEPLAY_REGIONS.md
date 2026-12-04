@@ -1,59 +1,17 @@
-# Locked gameplay regions, map v3
+# 行政地块与地图来源
 
-> 地图 v3 历史记录。[v4 增量](STATE_REGION_CONSOLIDATION.md)与[当前 v5 增量、存档及联机规则](STATE_REGION_REFERENCE_1_15.md)另见说明。
+**职责**　维护地图图幅、基础地块的划分依据、城镇锚点和地块资源归属。游戏内合并与拆分见 [领土分组接口](TERRITORY_GROUPING_API.md)。
 
-## Actual operational map
+## 图幅与地块
 
-`sourceMap.ts` retains all 4,596 complete Natural Earth Admin1 features, stable source IDs, polygon rings, holes, islands, and real shared-edge topology. `data/gameplay-region-partition.json.gz` records the reproducible, reference-guided preprocessing partition without editing that source archive. Source geometry remains public-domain Natural Earth; the reference is a placement/partition hint, not replacement pixel geometry.
+底图使用 Natural Earth 5.1.1 的完整 Admin 1 要素。地图采用球面米勒投影，北界为北纬 74°，南界由图幅宽高比推导。相机显示的东西副本共享同一个游戏地块。投影与裁剪参数见[地理坐标实现](../src/game/geo.ts)。
 
-The runtime crop validation confirms **1,162 total base regions, 1,158 playable**, with no extra connectivity splits. Each playable region has 12 slots (13,896 total) and rate 1 (1,158 total). Regenerated spawn data lists 652 eligible single-region starts, and retains 312 historical pairs only to restore old save identities.
+预处理将完整原始地块组成锁定的行政地块，保留成员、名称和来源代码。地区方案可以共用管理区及搜索别名，离岛之间仍须按实际海陆地形通行。
 
-The same `territoryGrouping.ts` partition kernel creates both kinds of merge:
+俄罗斯以 Natural Earth 原始的联邦主体为准，在全部预处理之后单独重划：每个主体一块，共 82 块。莫斯科市、圣彼得堡市和塞瓦斯托波尔分别并入所在的莫斯科州、列宁格勒州和克里米亚，没有名称的近岸小岛并入亚马尔-涅涅茨自治区。此前按州区并入的地块全部拆回，包括加里宁格勒与波兰瓦尔米亚-马祖里省的合并；外国成员保留为各自的地块。显示名修正了原始数据的错译与乱码，原始拼写仍可搜索。成员表见 [俄罗斯行政地块](../data/russia-administrative-regions.json)，取舍见[俄罗斯重划记录](../records/RUSSIA_ADMINISTRATIVE_REGIONS.md)。版本间的具体成员、历史州区参考与审定取舍见[地图记录](../records/README.md#地图数据与归并)。
 
-1. Preprocessing applies the derived connected partition with `locked:true`. The complete membership is retained in `PREPROCESSED_GROUPING.lockedParts`.
-2. `map.ts` materializes those groups as the operational base map. Their `sourceAtoms` preserve the original member IDs; each group has exactly one runtime province record, ownership/capture state, training queue and garrison budget. Any original member's location/search code resolves to that whole region, never a separately actionable administrative fragment.
-3. In-game merges use the same group records, deterministic IDs, connectivity validation and partition operations, with base regions as their input atoms. Those groups can split only into complete base regions. Repeated merges/splits cannot create a raw-atom command target or mint resources. The generic kernel also carries preprocessing lock floors through additional merges, rejecting any partial locked-member split.
+## 锚点与资源
 
-All current selection, target commands, production, garrisons, capture, country territory counts and victory calculations address the operational map. In-game grouping retains each base region's authoritative resource ledger and can reconcile ownership changes without subdividing a locked base. This distinction prevents deleting production progress or moving troops when editing a management group.
+每个行政地块的城镇锚点用于定位地名、集结和到达目的地。基础位置优先采用含地理标注点的可见陆块，否则取最大可见部分。个别贴边城镇通过审定清单修正位置，保留地块成员及其边界。见[锚点清单](../data/gameplay-anchor-corrections.json)。
 
-Each playable base region receives capacity 12 and production rate 1. The earlier rule distributed one group's capacity/production among raw administrative records; that rule is removed. New campaigns assign each human and AI one whole eligible region, five troops, capacity 12 and production rate 1. The 652 possible starts have a verified bidirectional land exit; smaller games use a seeded, farthest-first allocation. This is a map capacity, not a claim that all 652 seats can run smoothly. Existing campaigns keep their territories and units. Every other playable region starts with five neutral infantry and never replenishes them. Remote neutral guards remain in the state but skip idle movement and collision work until forces approach; a full cell of padding wakes them before attack or contact. LAN reconnects receive every guard, while ordered updates send only changed or removed neutral units. Independent terrain and town-footprint constraints still apply; very small regions may not physically fit five non-overlapping footprints.
-
-## Explicit Baikonur → Karaganda grouping
-
-`data/gameplay-region-overrides.json` pins the complete singleton `KAB+00?` and existing Karaganda member set `KAZ-3197`, `KAZ-3203`, `KAZ-3251`, `KAZ-3252`. The offline builder applies this explicit user-requested merge after the general optimizer. It verifies exact membership and real connectivity; any later input change fails rather than silently extending the request. All other partition records are unchanged, covered by a baseline hash regression.
-
-Baikonur touches only Qyzylorda (`KAZ-3197`), not the original Qaraghandy atom (`KAZ-3203`). Qyzylorda was already inside the Karaganda gameplay region, so the combined region is connected. The original `KAB` and `KAZ` source labels remain intact. The renderer removes the shared enclave seam, retains all original polygons and holes, and uses the same external neighbors. Searching either name or source code picks one region named Karaganda with one queue, capacity 12, production rate 1 and one territory count. No extra surrounding region is absorbed.
-
-This partition update removes one gameplay account and changes runtime indices. It therefore uses map/save namespace v3 and rejects v2 saves and mixed-map LAN snapshots explicitly. Existing stored v2 bytes remain untouched; no automatic ownership/queue/troop migration is claimed. New games are required. At the time of this partition migration there were 312 paired starts; see above for the current single-region starts.
-
-## Geometry and future unlock
-
-Rendering tessellates the retained source polygons. Shared sides within one base region are removed from both borders and selection/glow, not from the source data. Coastlines, holes and island outlines remain. Picking any retained component returns its base-region ID.
-
-Unlocking the preprocessing floor in a future ruleset does not require recovering or redrawing geometry: all original features and merged membership remain available. It does require choosing a new partition/map identity and an explicit ownership, queue, capacity, unit-target, save and network migration policy. This release deliberately does **not** provide an unsafe unlock command or claim an implemented lossless migration. A kernel regression proves that the same retained topology can create an unlocked partition and split it without recreating geometry.
-
-## Physical routing
-
-The terrain navigation atlas and its revision are unchanged. Route fields know land/water triangle topology, not administrative borders, group membership or ownership. Region centers are only order destinations. A group merge/split does not invalidate a terrain path.
-
-The larger regions exposed a pre-existing crowd stall at intermediate land waypoints. Troops may now advance a land-to-land waypoint within 1.2 map units only when their current position connects to the next certified land corridor. They retain that position, do not teleport, cannot skip a coastline transition, and their saved route remains validated.
-
-## Garrison display and physical capacity
-
-The region-detail **Garrison** number and the units eligible for a new dispatch use the same predicate: the owning country's units in that region with no active order, travel plan or embarked transport. Waiting units still count at the source; each one stops counting as garrison once its individual movement order starts. Friendly arrival counts it once at the destination; attacking units become its garrison after capture. Save/load and LAN snapshots derive troop counts from the same unit state. Total army size includes dispatched units.
-
-Human and AI orders use the same 25%, 50%, 75%, or 100% dispatch rules, one battalion every 0.25 simulation seconds per source. For groups the count is rounded down separately per eligible base region, with a minimum of one per nonempty source. Newly trained troops join an active 100% queue only; partial queues keep their original cap. Losing the source closes the queue. A valid new order replaces only that source’s pending dispatches without restarting the interval; battalions already traveling retain their original destinations. Destination capacity does not limit order creation, queued departures or arrival. Multiple sources can send to the same full destination. Arriving troops can put its garrison above 12, and save and LAN snapshots preserve that count.
-
-The **local training** budget still accounts for physical occupants, incoming troops and friendly queued orders. Departing troops do not free production room until they leave. Inbound troops transfer from reservation to presence without being counted twice. Orders into a full region do not generate units or raise its local training budget.
-
-## Saves and synchronization
-
-Map identity is `earth-natural-earth-admin1-511-regions-v3`; LAN rules identity is `admin1-locked-game-regions-buildings-v6`. The save schema stays version 5, but uses the separate prefix `rouge.save.natural-earth-admin1.regions.v3.`. Old pre-merge region v2, raw-atom v1 and historical pixel-map campaigns are rejected as `incompatibleMap`; their stored bytes remain untouched. Automatic migration would need a policy for conflicting owners, independent training queues and overcrowded merged garrisons, so no lossless conversion is claimed.
-
-Current-map saves and full/delta LAN snapshots preserve the base-region records, dynamic grouping and lock metadata. Their validators use the exact operational map identity and cardinality. Stable source IDs and the versioned preprocessing manifest make a future explicit migration possible.
-
-## Reproduction and audit
-
-Run `npm run prepare:map` to verify/extract the source and build the small `src/generated/gameplay-map.json` tooling manifest. It contains actual runtime IDs/counts/neighbors and source lineage, not duplicate geometry. Browser tests, deployment identity and HTTPS acceptance read that manifest rather than incorrectly interpreting raw source indices as gameplay indices.
-
-Run `node --experimental-strip-types scripts/build-spawn-sites.mjs` after any partition update. The partition optimization and measured shape limitations are in [GAMEPLAY_REGIONS_AUDIT.md](GAMEPLAY_REGIONS_AUDIT.md). Matching is partial: complete modern administrative units cannot reconstruct every historical reference shape, and same-country/land-connectivity constraints leave some fragmented or missing targets. Counts alone are not evidence of shape equivalence.
+所有权、占领进度、驻军、建设槽和训练队列按行政地块结算。战略区域汇总成员账目，原始成员数量不增加容量、产能或胜利计数。设定值见[地块平衡配置](../src/game/balance.ts)。

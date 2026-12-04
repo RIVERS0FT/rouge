@@ -96,8 +96,8 @@ A/B 首轮先跑冻结版，次轮反转版本和场景顺序。比较项按版�
 
 ```powershell
 $env:PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH = "$env:LOCALAPPDATA/ms-playwright/chromium-1243/chrome-win64/chrome.exe"
-npm run profile:baseline -- --reference=.cache/perf-baseline-20261119/reference --snapshot=.cache/perf-campaign-nov18/real.json --active=.cache/perf-campaign-nov18/synthetic.json --output=.cache/performance-baseline --report=docs/performance/2026-11-19-integrated.json
-node scripts/report-performance-baseline.mjs --input=docs/performance/2026-11-19-integrated.json --output=docs/performance/2026-11-19-integrated.md --raw-dir=.cache/performance-baseline
+npm run profile:baseline -- --reference=.cache/perf-baseline-20261119/reference --snapshot=.cache/perf-campaign-nov18/real.json --active=.cache/perf-campaign-nov18/synthetic.json --output=.cache/performance-baseline --report=records/performance/2026-11-19-integrated.json
+node scripts/report-performance-baseline.mjs --input=records/performance/2026-11-19-integrated.json --output=records/performance/2026-11-19-integrated.md --raw-dir=.cache/performance-baseline
 node --experimental-strip-types scripts/check-parallel-replay.mjs --snapshot=.cache/perf-campaign-nov18/real.json --steps=1200 --workers=8
 ```
 

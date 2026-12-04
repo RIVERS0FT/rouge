@@ -1,5 +1,6 @@
 import {test,expect} from './static-host.ts';
 import {waitForRuntime} from './readiness.ts';
+import {openSoloSetup} from './lobby.ts';
 
 test('refresh and a new tab reuse versioned maps even with map downloads blocked',async({page,context})=>{
  test.setTimeout(180000);
@@ -13,7 +14,7 @@ test('refresh and a new tab reuse versioned maps even with map downloads blocked
  expect(requests).toBe(0);
  const tab=await context.newPage();await tab.goto('/');await waitForRuntime(tab,60000);
  expect(requests).toBe(0);
- await tab.getByTestId('single-player').click();await tab.getByTestId('begin-campaign').click();
+ await openSoloSetup(tab);await tab.getByTestId('begin-campaign').click();
  await expect(tab.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});
  await expect(tab.getByTestId('game-clock')).toBeVisible();
  expect(requests).toBe(0);expect(errors).toEqual([]);

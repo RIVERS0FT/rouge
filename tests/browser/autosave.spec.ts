@@ -1,9 +1,10 @@
 import {test,expect,type Dialog,type Page} from './static-host.ts';
 import {waitForRuntime} from './readiness.ts';
 import {savedCampaigns} from './save-records.ts';
+import {openSoloSetup,openArchives} from './lobby.ts';
 
 async function beginCampaign(page:Page,name:string){
- await page.getByTestId('single-player').click();
+ await openSoloSetup(page);
  await page.getByTestId('commander-name').fill(name);
  await page.getByTestId('begin-campaign').click();
  await expect(page.locator('.app.is-game')).toHaveAttribute('data-local-ready','true',{timeout:60000});
@@ -57,7 +58,7 @@ test('leaving successive campaigns overwrites one autosave and keeps manual save
  expect(second[0].commander).toBe('Second Commander');
  expect(await page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('rouge.save.')))).toEqual([]);
 
- await page.getByTestId('open-saves').click();
+ await openArchives(page);
  await expect(page.locator('.save-card')).toHaveCount(2);
  await expect(page.getByRole('heading',{name:'First Campaign Manual',exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Autosave',exact:true})).toHaveCount(1);
@@ -85,7 +86,7 @@ test('manual saves and autosaves survive a full localStorage and a reload',async
  await returnToMenu(page,true);
  await page.reload();
  await waitForRuntime(page,60000);
- await page.getByTestId('open-saves').click();
+ await openArchives(page);
  await expect(page.getByRole('heading',{name:'Manual overflow',exact:true})).toBeVisible();
  const autosave=page.locator('.save-card').filter({has:page.getByRole('heading',{name:'Autosave',exact:true})});
  await autosave.getByRole('button',{name:'Load',exact:true}).click();

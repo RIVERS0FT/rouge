@@ -5,7 +5,9 @@
  * This module never redistributes or resets those resources. */
 export interface TerritoryAtom {id:string;neighbors:readonly string[];playable?:boolean}
 export interface TerritoryTopology {mapId:string;atoms:readonly TerritoryAtom[]}
-export interface TerritoryGroup {id:string;atoms:string[];locked?:boolean}
+/** `formed` is the grouping revision that gave the group its current members;
+ * it is absent while a group still has the members it had at revision 0. */
+export interface TerritoryGroup {id:string;atoms:string[];locked?:boolean;formed?:number}
 export interface TerritoryGrouping {version:1;mapId:string;revision:number;lockedParts?:string[][];groups:TerritoryGroup[];atomToGroup:Record<string,string>}
 export interface AtomAccount {owner:number;troops:number;production:number;productionRate:number;capacity:number}
 export type TerritoryLedger=Readonly<Record<string,Readonly<AtomAccount>>>;
@@ -31,9 +33,18 @@ function components(ids:readonly string[],map:Map<string,readonly string[]>):str
  }
  return out;
 }
-function partition(mapId:string,revision:number,parts:readonly (readonly string[])[],lockedParts:readonly (readonly string[])[]=[]):TerritoryGrouping {
+/** `previous` groups whose members are unchanged keep their `formed` revision; every other group is formed now. */
+function partition(mapId:string,revision:number,parts:readonly (readonly string[])[],lockedParts:readonly (readonly string[])[]=[],previous?:TerritoryGrouping):TerritoryGrouping {
  const locks=lockedParts.map(ordered),lockedKeys=new Set(locks.map(ids=>JSON.stringify(ids)));
- const groups=parts.map(atoms=>({id:groupId(atoms),atoms:ordered(atoms),locked:atoms.length===1||lockedKeys.has(JSON.stringify(ordered(atoms)))})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+ const before=new Map(previous?.groups.map(g=>[g.id,g]));
+ const groups=parts.map(part=>{
+  const atoms=ordered(part),id=groupId(atoms),old=before.get(id);
+  const same=old!==undefined&&old.atoms.length===atoms.length&&atoms.every(a=>previous!.atomToGroup[a]===id);
+  const group:TerritoryGroup={id,atoms,locked:atoms.length===1||lockedKeys.has(JSON.stringify(atoms))};
+  const formed=same?old.formed:revision;
+  if(formed)group.formed=formed;
+  return group;
+ }).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
  return {version:1,mapId,revision,lockedParts:locks,groups,atomToGroup:Object.fromEntries(groups.flatMap(g=>g.atoms.map(a=>[a,g.id])))};
 }
 export function createTerritoryGrouping(topology:TerritoryTopology,parts?:readonly (readonly string[])[],options:{locked?:boolean}={}):TerritoryGrouping {
@@ -45,7 +56,7 @@ export function validateTerritoryGrouping(topology:TerritoryTopology,value:unkno
   const map=graph(topology),s=value as TerritoryGrouping;
   if(!s||s.version!==1||s.mapId!==topology.mapId||!Number.isSafeInteger(s.revision)||s.revision<0||!Array.isArray(s.groups)||!s.groups.length||!s.atomToGroup||typeof s.atomToGroup!=='object')return false;
   const seen=new Set<string>();
-  for(const g of s.groups){if(!g||(g.locked!==undefined&&typeof g.locked!=='boolean')||!unique(g.atoms)||!g.atoms.length||g.id!==groupId(g.atoms)||components(g.atoms,map).length!==1)return false;
+  for(const g of s.groups){if(!g||(g.locked!==undefined&&typeof g.locked!=='boolean')||(g.formed!==undefined&&(!Number.isSafeInteger(g.formed)||g.formed<1||g.formed>s.revision))||!unique(g.atoms)||!g.atoms.length||g.id!==groupId(g.atoms)||components(g.atoms,map).length!==1)return false;
    for(const id of g.atoms){if(!map.has(id)||seen.has(id)||!Object.hasOwn(s.atomToGroup,id)||s.atomToGroup[id]!==g.id)return false;seen.add(id);}}
   if(s.lockedParts!==undefined){
    if(!Array.isArray(s.lockedParts))return false;
@@ -70,7 +81,9 @@ export function territoryTotals(topology:TerritoryTopology,ledger:TerritoryLedge
  return totals;
 }
 /** All command fields are untrusted. actor and ledger must come from the server,
- * never from the request. Revision is checked against the latest authoritative state. */
+ * never from the request. `expectedRevision` is the revision the sender saw: the
+ * command is stale only if a group it names has been formed since then, so merges
+ * and captures elsewhere on the map (another country's, for instance) do not void it. */
 export function applyTerritoryGrouping(topology:TerritoryTopology,state:TerritoryGrouping,ledger:TerritoryLedger,actor:number,input:unknown):GroupingResult {
  if(!validateTerritoryGrouping(topology,state))return {ok:false,error:'invalidGrouping'};
  let totals:TerritoryTotals;try{totals=territoryTotals(topology,ledger);}catch{return {ok:false,error:'invalidLedger'};}
@@ -78,16 +91,21 @@ export function applyTerritoryGrouping(topology:TerritoryTopology,state:Territor
  const c=input as GroupingCommand;
  if(c.mapId!==state.mapId)return {ok:false,error:'wrongMap'};
  if(!Number.isSafeInteger(c.expectedRevision)||c.expectedRevision<0)return {ok:false,error:'invalidCommand'};
- if(c.expectedRevision!==state.revision)return {ok:false,error:'staleRevision'};
+ if(c.expectedRevision>state.revision)return {ok:false,error:'staleRevision'};
  if(state.revision===Number.MAX_SAFE_INTEGER)return {ok:false,error:'invalidGrouping'};
+ // A group that is gone or was formed after the sender's revision is not the one they chose.
+ const behind=c.expectedRevision<state.revision,changed=(g:TerritoryGroup)=>(g.formed??0)>c.expectedRevision;
  const map=graph(topology);let selected:TerritoryGroup[],parts:string[][];
  if(c.type==='merge'){
   if(!unique(c.groups)||c.groups.length<2)return {ok:false,error:'invalidCommand'};
-  const requested=new Set(c.groups);selected=state.groups.filter(g=>requested.has(g.id));if(selected.length!==c.groups.length)return {ok:false,error:'invalidCommand'};
+  const requested=new Set(c.groups);selected=state.groups.filter(g=>requested.has(g.id));if(selected.length!==c.groups.length)return {ok:false,error:behind?'staleRevision':'invalidCommand'};
+  if(selected.some(changed))return {ok:false,error:'staleRevision'};
   const atoms=selected.flatMap(g=>g.atoms);if(components(atoms,map).length!==1)return {ok:false,error:'notConnected'};parts=[atoms];
  }else if(c.type==='split'){
   const g=state.groups.find(g=>g.id===c.group);
+  if(!g&&behind&&validId(c.group))return {ok:false,error:'staleRevision'};
   if(!g||!unique(c.atoms)||!c.atoms.length||c.atoms.some(id=>!g.atoms.includes(id)))return {ok:false,error:'invalidCommand'};
+  if(changed(g))return {ok:false,error:'staleRevision'};
   if((state.lockedParts??[]).some(part=>part.some(id=>c.atoms.includes(id))&&!part.every(id=>c.atoms.includes(id))))return {ok:false,error:'lockedGroup'};
   if(c.atoms.length===g.atoms.length)return {ok:false,error:'noChange'};
   selected=[g];const chosen=new Set(c.atoms);parts=[...components(c.atoms,map),...components(g.atoms.filter(id=>!chosen.has(id)),map)];
@@ -95,7 +113,7 @@ export function applyTerritoryGrouping(topology:TerritoryTopology,state:Territor
  const unplayable=new Set(topology.atoms.filter(a=>a.playable===false).map(a=>a.id));
  if(selected.some(g=>g.atoms.some(id=>unplayable.has(id))))return {ok:false,error:'notPlayable'};
  if(selected.some(g=>g.atoms.some(id=>ledger[id].owner!==actor)))return {ok:false,error:'notOwner'};
- const removed=new Set(selected.map(g=>g.id)),next=partition(state.mapId,state.revision+1,[...state.groups.filter(g=>!removed.has(g.id)).map(g=>g.atoms),...parts],state.lockedParts);
+ const removed=new Set(selected.map(g=>g.id)),next=partition(state.mapId,state.revision+1,[...state.groups.filter(g=>!removed.has(g.id)).map(g=>g.atoms),...parts],state.lockedParts,state);
  return {ok:true,state:next,totals,changedGroups:ordered([...new Set([...removed,...parts.map(groupId)])])};
 }
 /** Call after a batch of captures, before accepting new grouping commands.
@@ -106,5 +124,5 @@ export function reconcileTerritoryOwners(topology:TerritoryTopology,state:Territ
  const map=graph(topology),parts:string[][]=[];
  for(const g of state.groups){const owners=new Map<number,string[]>();for(const id of g.atoms){const owner=ledger[id].owner,list=owners.get(owner)??[];list.push(id);owners.set(owner,list);}for(const ids of owners.values())parts.push(...components(ids,map));}
  if(parts.length===state.groups.length)return state;
- if(state.revision===Number.MAX_SAFE_INTEGER)throw Error('invalidGrouping');return partition(state.mapId,state.revision+1,parts,state.lockedParts);
+ if(state.revision===Number.MAX_SAFE_INTEGER)throw Error('invalidGrouping');return partition(state.mapId,state.revision+1,parts,state.lockedParts,state);
 }

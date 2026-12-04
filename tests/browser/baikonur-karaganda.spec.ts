@@ -2,12 +2,13 @@ import {openMapSearch} from './map-search.ts';
 import {test,expect} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
 import {savedCampaigns} from './save-records.ts';
+import {openArchives} from './lobby.ts';
 test('Baikonur searches and actions resolve to the single Karaganda region and persist once',async({page})=>{
  test.setTimeout(120000);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  const fixture=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-baikonur-fixture.mjs'],{encoding:'utf8',maxBuffer:16*1024*1024}));
  const oldKey='rouge.save.natural-earth-admin1.regions.v2.preserved';
  await page.addInitScript(({key,value,oldKey})=>{localStorage.setItem(key,value);localStorage.setItem(oldKey,'original v2 campaign bytes');localStorage.setItem('rouge.language','zh');},{...fixture,oldKey});
- await page.goto('/');await page.getByTestId('open-saves').click();await page.locator('.save-card').filter({hasText:'Baikonur merge fixture'}).getByRole('button',{name:'载入',exact:true}).click();
+ await page.goto('/');await openArchives(page);await page.locator('.save-card').filter({hasText:'Baikonur merge fixture'}).getByRole('button',{name:'载入',exact:true}).click();
  await expect(page.locator('.app.is-game')).toHaveAttribute('data-local-ready','true',{timeout:45000});
  const canvas=page.locator('.world canvas');await canvas.focus();await page.keyboard.press('Space');await expect(page.getByTestId('toggle-pause')).toHaveText('▶');
  await expect(canvas).toHaveAttribute('data-region-count',String(fixture.regionCount));
@@ -25,6 +26,6 @@ test('Baikonur searches and actions resolve to the single Karaganda region and p
  expect(saved.state.provinces).toHaveLength(fixture.regionCount);expect(saved.state.provinces.filter(p=>p.owner===0)).toHaveLength(1);
  expect(await page.evaluate(key=>localStorage.getItem(key),oldKey)).toBe('original v2 campaign bytes');
  expect(saved.state.grouping.groups.find(g=>g.atoms.includes('KAB+00?')).atoms).toEqual(['KAB+00?']);
- await page.reload();await page.getByTestId('open-saves').click();await page.locator('.save-card').filter({hasText:'Merged Karaganda'}).getByRole('button',{name:'载入',exact:true}).click();
+ await page.reload();await openArchives(page);await page.locator('.save-card').filter({hasText:'Merged Karaganda'}).getByRole('button',{name:'载入',exact:true}).click();
  await openMapSearch(page);await page.getByTestId('map-search').fill('拜科努尔');await page.locator('.map-search-results button').click();await expect(canvas).toHaveAttribute('data-selected-region',String(fixture.region));expect(errors).toEqual([]);
 });

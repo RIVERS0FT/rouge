@@ -1,13 +1,14 @@
 import {test,expect} from './static-host.ts';
 import {execFileSync} from 'node:child_process';
+import {openSoloSetup,openArchives} from './lobby.ts';
 test('leader artwork and preferences persist while solo AI selection controls faction count',async({page})=>{
- await page.goto('/');await page.getByTestId('single-player').click();await page.getByTestId('edit-player-leader').click();
+ await page.goto('/');await openSoloSetup(page);await page.getByTestId('edit-player-leader').click();
  await expect(page.locator('.leader-card img[data-testid=leader-bust]')).toHaveCount(3);
  for(const portrait of await page.locator('.leader-card img[data-testid=leader-bust]').all()) {await expect(portrait).toHaveJSProperty('complete',true);await expect(portrait).toHaveJSProperty('naturalWidth',720);}
  await page.getByTestId('choose-leader-steward').click();
  await page.keyboard.press('Escape');await page.getByTestId('edit-player-flag').click();
  await page.getByLabel('旗帜类型').selectOption('jp');
- await page.reload();await page.getByTestId('single-player').click();await page.getByTestId('edit-player-leader').click();
+ await page.reload();await openSoloSetup(page);await page.getByTestId('edit-player-leader').click();
  await expect(page.getByTestId('choose-leader-steward')).toHaveAttribute('aria-pressed','true');
  await page.keyboard.press('Escape');await page.getByTestId('edit-player-flag').click();
  await expect(page.getByLabel('旗帜类型')).toHaveValue('jp');
@@ -20,14 +21,14 @@ test('leader artwork and preferences persist while solo AI selection controls fa
  await page.getByPlaceholder('存档名称').fill('Remembered campaign');await page.getByTestId('create-save').click();
  // Changing next-game preferences cannot rewrite a saved campaign.
  await page.evaluate(()=>localStorage.setItem('rouge.setup-preferences.v1',JSON.stringify({version:1,leader:'vanguard',flag:{type:'preset',id:'fr'}})));
- await page.reload();await page.getByTestId('open-saves').click();
+ await page.reload();await openArchives(page);
  await page.locator('.save-card').filter({hasText:'Remembered campaign'}).getByRole('button',{name:'载入',exact:true}).click();
  await expect(page.getByTestId('commander-portrait')).toHaveAttribute('data-leader','steward');
 });
 test('queued level choices stay open until the final authoritative choice is applied',async({page})=>{
  const fixture=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-talents-fixture.mjs'],{encoding:'utf8',maxBuffer:16*1024*1024}));
  await page.addInitScript(({key,value})=>localStorage.setItem(key,value),fixture);
- await page.goto('/');await page.getByTestId('open-saves').click();
+ await page.goto('/');await openArchives(page);
  await page.locator('.save-card').filter({hasText:'Queued talent choices'}).getByRole('button',{name:'载入',exact:true}).click();
  await expect(page.getByTestId('commander-portrait')).toHaveClass(/has-talent/);
  await expect(page.getByTestId('portrait-talents')).toHaveAccessibleName(/有天赋待选择/);
@@ -50,7 +51,7 @@ test.describe('touch talent choices',()=>{
  test('portrait tap opens queued talents and the final choice closes without losing the entry',async({page})=>{
   const fixture=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-talents-fixture.mjs'],{encoding:'utf8',maxBuffer:16*1024*1024}));
   await page.addInitScript(({key,value})=>localStorage.setItem(key,value),fixture);
-  await page.goto('/');await page.getByTestId('open-saves').tap();
+  await page.goto('/');await openArchives(page,true);
   await page.locator('.save-card').filter({hasText:'Queued talent choices'}).getByRole('button',{name:'载入',exact:true}).tap();
   await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});
   const entry=page.getByTestId('portrait-talents');
@@ -76,7 +77,7 @@ test('talent cards reveal once per draft and reroll, even with browser reduced m
  await page.emulateMedia({reducedMotion:'reduce'});
  const fixture=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-talents-fixture.mjs'],{encoding:'utf8',maxBuffer:16*1024*1024}));
  await page.addInitScript(({key,value})=>localStorage.setItem(key,value),fixture);
- await page.goto('/');await page.getByTestId('open-saves').click();
+ await page.goto('/');await openArchives(page);
  await page.locator('.save-card').filter({hasText:'Queued talent choices'}).getByRole('button',{name:'载入',exact:true}).click();
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});
  await page.getByTestId('portrait-talents').click();

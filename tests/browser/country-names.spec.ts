@@ -1,6 +1,7 @@
 import {openMapSearch} from './map-search.ts';
 import {test,expect,type Page} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
+import {openArchives} from './lobby.ts';
 const fixture=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-country-name-fixture.mjs'],{encoding:'utf8',maxBuffer:16*1024*1024}));
 const owners=JSON.parse(JSON.parse(fixture.value).body).provinces.map((p:{owner:number})=>p.owner);
 async function assertInside(page:Page,allowEmpty=false){
@@ -43,7 +44,7 @@ for(const mobile of [false,true])test.describe(mobile?'mobile country names':'de
  test('curved country text stays inside owned land through language, zoom, HUD and viewport changes',async({page})=>{
   test.setTimeout(180000);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(({key,value})=>{localStorage.setItem(key,value);localStorage.setItem('rouge.language','en');},fixture);
-  await page.goto('/');await page.getByTestId('open-saves').click();await page.locator('.save-card').filter({hasText:'Country names fixture'}).getByRole('button',{name:'Load',exact:true}).click();
+  await page.goto('/');await openArchives(page);await page.locator('.save-card').filter({hasText:'Country names fixture'}).getByRole('button',{name:'Load',exact:true}).click();
   await expect(page.locator('.app.is-game')).toHaveAttribute('data-local-ready','true',{timeout:60000});
   const canvas=page.locator('.world canvas');await canvas.focus();await page.keyboard.press('Space');await expect(page.getByTestId('toggle-pause')).toHaveText('▶');
   await expect(canvas).toHaveAttribute('data-country-layout-state','ready',{timeout:30000});
@@ -72,7 +73,7 @@ for(const mobile of [false,true])test.describe(mobile?'mobile country names':'de
 test('country glyphs keep their map positions while zoom crosses the terrain tilt range',async({page})=>{
  test.setTimeout(120000);
  await page.addInitScript(({key,value})=>{localStorage.setItem(key,value);localStorage.setItem('rouge.language','en');},fixture);
- await page.goto('/');await page.getByTestId('open-saves').click();
+ await page.goto('/');await openArchives(page);
  await page.locator('.save-card').filter({hasText:'Country names fixture'}).getByRole('button',{name:'Load',exact:true}).click();
  await expect(page.locator('.app.is-game')).toHaveAttribute('data-local-ready','true',{timeout:60000});
  await page.getByTestId('toggle-pause').click();

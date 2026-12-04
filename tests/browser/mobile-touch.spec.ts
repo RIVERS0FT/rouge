@@ -1,5 +1,6 @@
 import {waitForRuntime} from './readiness.ts';
 import {test,expect,type Page} from './static-host.ts';
+import {openSoloSetup} from './lobby.ts';
 test.use({hasTouch:true,isMobile:true});
 async function ready(page:Page){
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});
@@ -14,7 +15,7 @@ async function fit(page:Page,selector:string,width:number,height:number){
 for(const [width,height]of [[390,844],[360,640],[844,390],[568,320]])test(`phone ${width}x${height} keeps setup, HUD and scrollable dialogs reachable`,async({page,context})=>{
  test.setTimeout(180000);
   await page.setViewportSize({width,height});await page.goto('/');
-  await page.getByTestId('single-player').tap();await waitForRuntime(page);
+  await openSoloSetup(page,true);await waitForRuntime(page);
   await expect(page.locator('.setup-modal')).toBeVisible();await fit(page,'.setup-modal',width,height);
   await page.getByTestId('choose-unit-horseArtillery').tap();
   await page.getByTestId('begin-campaign').tap();await ready(page);await expect(page.getByTestId('open-settings')).toBeVisible();
@@ -46,6 +47,9 @@ for(const [width,height]of [[390,844],[360,640],[844,390],[568,320]])test(`phone
     const point={x:Math.round(railBox.x+railBox.width/2),y:Math.round(railBox.y+railBox.height-12)};
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
     for(const offset of [20,45,80])await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,y:point.y-offset}]});
+    // Rest the finger before lifting it: a flick leaves a fling running past the end of the rail,
+    // and a tap during a fling only stops it, without a click.
+    await page.waitForTimeout(150);
     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await expect.poll(()=>rail.evaluate(element=>element.scrollTop)).toBeGreaterThan(0);
     await cdp.detach();
@@ -72,7 +76,7 @@ for(const [width,height]of [[390,844],[360,640],[844,390],[568,320]])test(`phone
 });
 test('pinch zoom, one-finger drag and cancellation do not cause accidental selection',async({page,context})=>{
  await page.setViewportSize({width:390,height:844});await page.goto('/');
- await page.getByTestId('single-player').tap();await page.getByTestId('begin-campaign').tap();await ready(page);
+ await openSoloSetup(page,true);await page.getByTestId('begin-campaign').tap();await ready(page);
  await expect(page.locator('.view-controls')).toHaveCount(0);
  const canvas=page.locator('.world canvas');await expect(canvas).toHaveAttribute('data-ready','true');
  await page.locator('.world canvas').focus();await page.keyboard.press('Home');await expect(canvas).toHaveAttribute('data-settled','true');
@@ -97,7 +101,7 @@ test('pinch zoom, one-finger drag and cancellation do not cause accidental selec
 });
 test('hybrid touch laptop switches hints by intent and modal context blocks all map actions',async({page})=>{
  await page.setViewportSize({width:1280,height:800});await page.goto('/');
- await page.getByTestId('single-player').click();await page.getByTestId('begin-campaign').click();await ready(page);
+ await openSoloSetup(page);await page.getByTestId('begin-campaign').click();await ready(page);
  const app=page.locator('.app'),canvas=page.locator('.world canvas');
  await expect(canvas).toHaveAttribute('data-input-context','game');
  await canvas.dispatchEvent('pointerdown',{pointerId:10,pointerType:'touch',clientX:600,clientY:400});

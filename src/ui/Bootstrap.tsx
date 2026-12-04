@@ -26,7 +26,7 @@ export function Bootstrap() {
   return () => {active = false; cancelAnimationFrame(first); cancelAnimationFrame(second);};
  }, []);
  function open(next: StartAction) {focusReturn.current = (document.activeElement as HTMLElement | null)?.dataset.testid ?? null; setAction(next);}
- function close() {setAction(current => current === 'settingsSaves' ? 'settings' : null);}
+ function close() {setAction(null);}
  useEffect(() => {
   const key = (event: KeyboardEvent) => {if(!Runtime && event.key === 'Escape' && action) {event.preventDefault(); close();}};
   window.addEventListener('keydown', key);
@@ -46,7 +46,7 @@ export function Bootstrap() {
   {action && <ModalDialog className={settings ? 'settings-modal' : 'starting-modal'} label={text(settings ? 'settings' : 'loadingResources')} closeLabel={text('close')}
    onClose={close} pageKey={action} title={settings ? text('settings') : undefined}>
    {settings
-    ? <SettingsGeneral language={language} inGame={false} solo onLanguage={setLanguage} onSaves={() => setAction('settingsSaves')} onResume={close} onLeave={close}/>
+    ? <SettingsGeneral language={language} inGame={false} solo onLanguage={setLanguage} onResume={close} onLeave={close}/>
     : <><p role="status" data-testid="resource-loading"><Icon name="hourglass" size={18}/>{text(failed ? 'resourceFailed' : 'loadingResources')}</p>
      {failed && <button type="button" className="primary" onClick={() => location.reload()}>{text('reloadResources')}</button>}</>}
   </ModalDialog>}

@@ -20,6 +20,8 @@
  *    strength (the main effort or a threatened region); garrisons with no land front
  *    look overseas.
  * 6. Construction: one building a turn from funds above `buildAbove` (chooseConstruction).
+ * 7. Consolidation: at most one merge a turn joins two neighbouring rear groups into a
+ *    strategic region of up to `mergeSize` regions (chooseMerge). Fronts stay separate.
  */
 import {BALANCE} from './balance.ts';
 import {isRegionGarrison} from './capacity.ts';
@@ -29,7 +31,8 @@ import {countryActions,MARCH_FRACTIONS,marchDispatchCount,type CountryAction,typ
 import {MAP} from './map.ts';
 import {STRENGTH_PER_INFANTRY,strengthPower,unitDamage,unitHealth} from './strength.ts';
 import {aiTalentChoice} from './talentBuilds.ts';
-import {BASTION_ATTRITION,FORTRESS_GUARD,MAX_DAMAGE_REDUCTION,talentProfile} from './talentEffects.ts';
+import {BASTION_ATTRITION,CITY_DEFENSE,FORTRESS_GUARD,MAX_DAMAGE_REDUCTION,STOUT_WALLS_DEFENSE,talentProfile,type TalentProfile} from './talentEffects.ts';
+import {cityGuns} from './cityDefense.ts';
 import type {ConstructionKind,GameState,Kind,Player,Province,Result,Unit,Upgrade} from './types.ts';
 
 const AI=BALANCE.ai,CAPTURE_DAYS=BALANCE.capture.days,MARKET_INCOME=BALANCE.buildings.market.benefits;
@@ -44,6 +47,8 @@ const MUSTER_SPREAD=1.5;
 const GATHER_HOPS=2;
 /** A country down to this many regions is worth finishing off. */
 const FINISH_REGIONS=2,FINISH_VALUE=1.5;
+/** Attackers stop about their range from the nearest defender, who stands this far inside the town. */
+const STANDOFF=1.5;
 /** Speed upgrades count for this much of an attack or health level. */
 const SPEED_UPGRADE_WEIGHT=.5;
 /** How much a market's income counts in a front region bordering only neutrals, or another country. */
@@ -64,8 +69,8 @@ interface Survey{
   sentH:Float64Array;sentD:Float64Array;
   /** Other countries' troops ordered against its regions, or idle inside them. */
   threatH:Float64Array;threatD:Float64Array;
-  /** A region owner's troops inside it or ordered back to it. */
-  holdH:Float64Array;holdD:Float64Array;
+  /** A region owner's troops inside it or ordered back to it; holdN counts its garrison, which mans the town. */
+  holdH:Float64Array;holdD:Float64Array;holdN:Uint32Array;
   /** Anyone else standing in a region. */
   otherH:Float64Array;otherD:Float64Array;
   /** Regions the survey covered, with what it needs to cover more of them later. */
@@ -91,7 +96,7 @@ function strengthTable(s:GameState){
 function survey(s:GameState,actor:number,relevant:Uint8Array):Survey{
   const n=MAP.length,armyTo=new Map(s.armies.map(army=>[army.id,army.to])),table=strengthTable(s);
   const v:Survey={readyN:new Uint32Array(n),readyH:new Float64Array(n),readyD:new Float64Array(n),sentH:new Float64Array(n),sentD:new Float64Array(n),
-    threatH:new Float64Array(n),threatD:new Float64Array(n),holdH:new Float64Array(n),holdD:new Float64Array(n),otherH:new Float64Array(n),otherD:new Float64Array(n),
+    threatH:new Float64Array(n),threatD:new Float64Array(n),holdH:new Float64Array(n),holdD:new Float64Array(n),holdN:new Uint32Array(n),otherH:new Float64Array(n),otherD:new Float64Array(n),
     relevant,armyTo,table};
   for(const u of s.units){
     // Most troops are idle garrisons far away: skip them before any lookup.
@@ -106,7 +111,7 @@ function survey(s:GameState,actor:number,relevant:Uint8Array):Survey{
       else if(at>=0&&isRegionGarrison(u,actor,at)){v.readyN[at]++;v.readyH[at]+=health;v.readyD[at]+=damage;}
       continue;
     }
-    if(at>=0){if(u.owner===s.provinces[at].owner){v.holdH[at]+=health;v.holdD[at]+=damage;}else{v.otherH[at]+=health;v.otherD[at]+=damage;}}
+    if(at>=0){if(u.owner===s.provinces[at].owner){v.holdH[at]+=health;v.holdD[at]+=damage;if(isRegionGarrison(u,u.owner,at))v.holdN[at]++;}else{v.otherH[at]+=health;v.otherD[at]+=damage;}}
     if(u.owner<0)continue;
     if(to!==null){
       const owner=s.provinces[to]?.owner;
@@ -128,7 +133,7 @@ function surveyMore(s:GameState,actor:number,v:Survey,extra:Uint8Array):void{
     const here=at>=0&&extra[at]===1,back=to!==null&&extra[to]===1&&u.owner>=0&&u.owner===s.provinces[to].owner&&to!==at;
     if(!here&&!back)continue;
     const slot=table.slot(u),health=u.hp*table.toughness[slot],damage=table.damage[slot];
-    if(here){if(u.owner===s.provinces[at].owner){v.holdH[at]+=health;v.holdD[at]+=damage;}else{v.otherH[at]+=health;v.otherD[at]+=damage;}}
+    if(here){if(u.owner===s.provinces[at].owner){v.holdH[at]+=health;v.holdD[at]+=damage;if(isRegionGarrison(u,u.owner,at))v.holdN[at]++;}else{v.otherH[at]+=health;v.otherD[at]+=damage;}}
     if(back){v.holdH[to]+=health;v.holdD[to]+=damage;}
   }
 }
@@ -144,19 +149,27 @@ function nearestForeign(r:number,mine:Uint8Array):number[]{
   return found.map(entry=>entry.id);
 }
 
+/** The walls and the daily fire of a town whose owner (`profile`, undefined for neutrals) keeps `garrison` battalions there. */
+function cityHolds(s:GameState,region:number,profile:TalentProfile|undefined,garrison:number):{walls:number;fire:number}{
+  const gun=cityGuns(s,region,profile,garrison);
+  return {walls:garrison>0?CITY_DEFENSE+(profile?.stoutWalls?STOUT_WALLS_DEFENSE:0):0,fire:gun?gun.damage*gun.shots:0};
+}
+
 /** Strength an attacker must beat in a region it does not own: the owner's troops there or on their
- * way back, toughened by the owner's defensive talents and fortress, plus anyone else present. */
+ * way back, toughened by the town's walls, the owner's defensive talents and fortress, and backed by
+ * the town's fire, plus anyone else present. */
 function holding(s:GameState,v:Survey,region:number):number{
-  const province=s.provinces[region],owner=province.owner>=0?s.players[province.owner]:undefined;let toughness=1;
-  if(owner){
-    const profile=talentProfile(owner),fortress=province.construction?.kind==='fortress'?province.construction.level:0;
-    let reduction=profile.entrenchment?ENTRENCHMENT:0;
+  const province=s.provinces[region],owner=province.owner>=0?s.players[province.owner]:undefined,profile=owner&&talentProfile(owner);
+  const city=cityHolds(s,region,profile,v.holdN[region]);let toughness=1,reduction=city.walls;
+  if(profile){
+    const fortress=province.construction?.kind==='fortress'?province.construction.level:0;
+    if(profile.entrenchment)reduction+=ENTRENCHMENT;
     if(fortress&&profile.fortressDoctrine)reduction+=FORTRESS_GUARD[fortress-1];
-    toughness/=1-Math.min(MAX_DAMAGE_REDUCTION,reduction);
     // Bastion guns wear attackers down for the whole siege.
     if(fortress&&profile.bastionGuns)toughness*=1+BASTION_ATTRITION[fortress-1]*siegeDays(province);
   }
-  return power(v.holdH[region]*toughness+v.otherH[region],v.holdD[region]+v.otherD[region]);
+  toughness/=1-Math.min(MAX_DAMAGE_REDUCTION,reduction);
+  return power(v.holdH[region]*toughness+v.otherH[region],v.holdD[region]+city.fire+v.otherD[region]);
 }
 
 /** The cheapest affordable upgrade per point of value, once funds pass the threshold. */
@@ -176,7 +189,7 @@ interface Dispatch{fraction:MarchFraction;count:number}
 
 /** Plan and issue one AI country's turn through `execute` (the engine's command path). */
 export function runAiTurn(s:GameState,actor:number,execute:Execute):void{
-  const player=s.players[actor];if(!player)return;
+  const player=s.players[actor];if(!player)return;const profile=talentProfile(player);
   const own:number[]=[];for(const p of s.provinces)if(p.owner===actor&&MAP[p.id].playable)own.push(p.id);
   if(!own.length)return;
   if(player.choices.length)execute(countryActions.talent(aiTalentChoice(s,player)));
@@ -231,7 +244,9 @@ export function runAiTurn(s:GameState,actor:number,execute:Execute):void{
   for(const r of own){
     if(!threatened[r])continue;
     const threat=power(v.threatH[r],v.threatD[r]);
-    let h=v.readyH[r]+v.sentH[r],d=v.readyD[r]+v.sentD[r];
+    // The town fights beside its garrison: walls and daily fire.
+    const city=cityHolds(s,r,profile,v.readyN[r]);
+    let h=(v.readyH[r]+v.sentH[r])/(1-Math.min(MAX_DAMAGE_REDUCTION,city.walls)),d=v.readyD[r]+v.sentD[r]+city.fire;
     if(power(h,d)>=DEFEND_RATIO*threat)continue;
     const helpers=MAP[r].neighbors.filter(n=>mine[n]&&free[n]).sort(byDistance(r)),plans=new Map<number,Dispatch>();
     let H=h,D=d;
@@ -257,22 +272,30 @@ export function runAiTurn(s:GameState,actor:number,execute:Execute):void{
     for(const army of s.armies)if(army.owner===actor&&army.to===target)execute(countryActions.armyMarch(army.id,home));
   }
 
-  // Offence.
+  // Offence. A defended town fires on troops marching at it before they can reply: the strength
+  // that falls on the approach is added to what the attack needs.
+  const kind=player.loadout[0],unit=stats(player,kind),perBattalion=power(unitHealth(unit.hp,unit),unitDamage(unit,profile.modeKind===kind?profile.mode:0));
+  const approach=(target:number)=>{
+    const owner=s.provinces[target].owner,gun=cityGuns(s,target,owner>=0?talentProfile(s.players[owner]):undefined,v.holdN[target]);
+    if(!gun)return 0;
+    const days=Math.max(0,gun.range-unit.range-STANDOFF)/unit.speed,lost=gun.damage*gun.shots*days*100/(100+unit.defense)/unit.hp;
+    return lost*perBattalion;
+  };
   const sourcesOf=new Map<number,number[]>();
   for(const r of own)for(const n of MAP[r].neighbors)if(MAP[n].playable&&!mine[n]){let list=sourcesOf.get(n);if(!list)sourcesOf.set(n,list=[]);list.push(r);}
   const ranked=[...sourcesOf].map(([target,sources])=>{
-    const province=s.provinces[target],building=province.construction,held=holding(s,v,target),committed=power(v.sentH[target],v.sentD[target]);
+    const province=s.provinces[target],building=province.construction,held=holding(s,v,target),committed=power(v.sentH[target],v.sentD[target]),need=ratioFor(target)*held+approach(target);
     let value=1;
     if(building)value+=building.kind==='market'?MARKET_INCOME[building.level-1]:.5*building.level;
     if(province.owner>=0&&regionsOf[province.owner]<=FINISH_REGIONS)value+=FINISH_VALUE;
     if(province.captor===actor&&province.capture>0)value+=province.capture/CAPTURE_DAYS;
     const days=Math.min(...sources.map(r=>distance(r,target)))/speed+siegeDays(province);
-    return {target,sources:sources.sort(byDistance(target)),held,committed,score:value/((Math.max(0,ratioFor(target)*held-committed)+1)*days)};
+    return {target,sources:sources.sort(byDistance(target)),held,need,committed,score:value/((Math.max(0,need-committed)+1)*days)};
   }).sort((a,b)=>b.score-a.score||a.target-b.target);
   // The best target that cannot be served yet becomes the main effort: the region beside it that
   // already holds (or expects) the most troops gathers what is still missing.
   let mainEffort=false,gathering=-1;
-  for(const {target,sources,held,committed} of ranked){
+  for(const {target,sources,held,need,committed} of ranked){
     const available=sources.filter(r=>free[r]);
     let shortfall:number;
     if(held<=NONE){
@@ -280,7 +303,7 @@ export function runAiTurn(s:GameState,actor:number,execute:Execute):void{
       if(available.some(r=>{const plan=fit(r,reserve(r,target),AI.detachment);return plan!==undefined&&dispatch(r,target,plan);}))continue;
       shortfall=AI.detachment;
     }else{
-      const goal=ratioFor(target)*held;if(committed>=goal)continue;
+      const goal=need;if(committed>=goal)continue;
       // A group arrives together: it starts at one region and adds the next nearest ones whose
       // march is at most MUSTER_SPREAD times longer. The quickest group that suffices goes.
       const offers:{r:number;plan:Dispatch;span:number}[]=[];
@@ -331,6 +354,34 @@ export function runAiTurn(s:GameState,actor:number,execute:Execute):void{
   // Construction: one building a turn, from the funds left above `buildAbove` after upgrades.
   const site=chooseConstruction(s,actor,player,own,{frontier,threatened,relief,gathering});
   if(site)execute({type:'construct',province:site.province,kind:site.kind,expectedLevel:site.level});
+
+  // Consolidation: one merge a turn, inside the rear.
+  const merge=chooseMerge(s,own,frontier,threatened);
+  if(merge)execute({type:'mergeGroups',groups:merge,expectedRevision:s.grouping.revision});
+}
+
+/** A rear group has every member held by this country, none bordering another owner's or a neutral
+ * region, and none threatened. The smallest rear group that can still grow joins its smallest rear
+ * neighbour (lower id on ties) as long as the result keeps at most `mergeSize` regions. */
+function chooseMerge(s:GameState,own:readonly number[],frontier:Uint8Array,threatened:Uint8Array):string[]|undefined{
+  const limit=AI.mergeSize,toGroup=s.grouping.atomToGroup;if(limit<2)return;
+  const members=new Map<string,number[]>(),front=new Set<string>();
+  for(const r of own){
+    const id=toGroup[MAP[r].code];let list=members.get(id);if(!list)members.set(id,list=[]);list.push(r);
+    if(frontier[r]||threatened[r])front.add(id);
+  }
+  const sizes=new Map<string,number>();
+  for(const g of s.grouping.groups){const held=members.get(g.id);if(held&&!front.has(g.id)&&held.length===g.atoms.length&&g.atoms.length<limit)sizes.set(g.id,g.atoms.length);}
+  if(sizes.size<2)return;
+  const byCount=(a:string,b:string)=>sizes.get(a)!-sizes.get(b)!||(a<b?-1:a>b?1:0);
+  for(const id of [...sizes.keys()].sort(byCount)){
+    let partner:string|undefined;
+    for(const r of members.get(id)!)for(const n of MAP[r].neighbors){
+      const other=toGroup[MAP[n].code];
+      if(other!==id&&sizes.has(other)&&sizes.get(id)!+sizes.get(other)!<=limit&&(partner===undefined||byCount(other,partner)<0))partner=other;
+    }
+    if(partner)return [id,partner].sort();
+  }
 }
 
 interface Situation{frontier:Uint8Array;threatened:Uint8Array;relief:Float64Array;gathering:number}

@@ -3,7 +3,7 @@ import {GameVersion} from './GameVersion.ts';
 import {Icon, type IconName} from './icons.tsx';
 import {t, type Language} from './i18n.ts';
 
-export type StartAction = 'createGame' | 'setupJoin' | 'saves' | 'settings' | 'settingsSaves' | 'resumeLan';
+export type StartAction = 'createGame' | 'setupJoin' | 'settings' | 'resumeLan';
 export function storedLanguage(): Language {try {return localStorage.getItem('rouge.language') === 'en' ? 'en' : 'zh';} catch {return 'zh';}}
 
 // The entrance plays once per page. The runtime remounts the menu when it takes over from
@@ -24,9 +24,11 @@ export function LanguageSwitch({language, onLanguage}: {language: Language; onLa
  </div>;
 }
 
-/** One create action shared by the LAN client and the standalone game. */
+/** One create action shared by the LAN client and the standalone game: it opens the lobby, where
+ * campaign archives are chosen too. Join game lists the rooms on the game's LAN server, or in Steam
+ * in the Windows client. */
 export function StartMenu({language, onAction, resumeCode, creating = false}: {language: Language; onAction: (action: StartAction) => void; resumeCode?: string; creating?: boolean}) {
- const text = (key: string) => t(language, key), desktop = import.meta.env.MODE === 'desktop';
+ const text = (key: string) => t(language, key);
  const [elapsed] = useState(entranceElapsed), entrance = elapsed < ENTRANCE_MS;
  // The desktop window closes (and the app quits); a browser may keep a tab it did not open by script.
  const [exitBlocked, setExitBlocked] = useState(false);
@@ -42,11 +44,9 @@ export function StartMenu({language, onAction, resumeCode, creating = false}: {l
   <h1>{text('title')}</h1>
   <div className="menu-rule" aria-hidden="true"/>
   <nav className="menu-actions">
-   <button type="button" className="primary large" onClick={() => onAction('createGame')} data-testid="single-player" disabled={creating} aria-busy={creating}>{entry('sabres', creating ? 'creatingRoom' : 'createGame')}</button>
-   <button type="button" className="menu-button" data-testid="join-game" aria-haspopup="dialog" disabled={desktop || creating}
-    title={desktop ? text('desktopSoloOnly') : undefined} onClick={() => onAction('setupJoin')}>{entry('march', 'joinGame')}</button>
+   <button type="button" className="primary large" onClick={() => onAction('createGame')} data-testid="single-player" disabled={creating}>{entry('sabres', 'createGame')}</button>
+   <button type="button" className="menu-button" data-testid="join-game" aria-haspopup="dialog" disabled={creating} onClick={() => onAction('setupJoin')}>{entry('march', 'joinGame')}</button>
    {resumeCode && <button type="button" className="quiet menu-resume" data-testid="resume-lan" disabled={creating} onClick={() => onAction('resumeLan')}><Icon name="march" size={16}/>{text('resumeLan')} · {resumeCode}</button>}
-   <button type="button" className="menu-button" onClick={() => onAction('saves')} data-testid="open-saves" disabled={creating} aria-haspopup="dialog">{entry('archive', 'saves')}</button>
    <button type="button" className="menu-button" data-testid="home-settings" disabled={creating} onClick={() => onAction('settings')} aria-haspopup="dialog">{entry('gear', 'settings')}</button>
    <button type="button" className="menu-button menu-exit" data-testid="exit-game" onClick={exit}>{entry('exit', 'exitGame', false)}</button>
    {exitBlocked && <small className="menu-note" role="status">{text('exitBlocked')}</small>}

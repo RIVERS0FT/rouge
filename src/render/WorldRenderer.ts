@@ -10,7 +10,11 @@ import {DispatchPreview} from './dispatchPreview.ts';
 import {RoutePaintLayer} from './routePaintLayer.ts';
 import {groundArrowProjection} from './groundArrowProjection.ts';
 import {dispatchSources,dispatchThreshold,type ScreenPoint} from './dispatchRibbon.ts';
-import {plaqueGarrisons,plaqueTerritories,type PlaqueTerritory} from './provincePlaques.ts';
+import {mapRegionGeometry,plaqueGarrisons,plaqueTerritories,type PlaqueTerritory} from './provincePlaques.ts';
+import {mergeOptions,regionOfAtom} from '../game/territoryEconomy.ts';
+import {cityShots} from '../game/cityDefense.ts';
+import {PULSE_TICKS} from '../game/talentEffects.ts';
+import {CityFireLayer} from './cityFire.ts';
 import {staticPlaqueFlag} from './provincePlaqueFlag.ts';
 import {factionFlags} from '../game/factionFlags.ts';
 import type {Flag} from '../game/flags.ts';
@@ -26,7 +30,7 @@ import {PoliticalTint} from './politicalTint.ts';
 import {buildCountryPlacements,fitCountryCurve,projectCountryFont,countryCurveSegment,uprightCountryArc,type CountryPlacement,type CountryPlacementCache} from './countryLabelPaths.ts';
 import {OCEAN_FALLBACK} from './mapSurfaceConfig.ts';
 import {countryName} from '../game/countryNames.ts';
-import {buildCountryLabels,regionMoments,countryLetterSpacing,COUNTRY_LABEL_FONT,overlaps,labelIntersectsViewport,provinceNamesVisible,type CountryLabel,type LabelRect} from './countryLabels.ts';
+import {buildCountryLabels,countryLetterSpacing,COUNTRY_LABEL_FONT,overlaps,labelIntersectsViewport,provinceNamesVisible,type CountryLabel,type LabelRect} from './countryLabels.ts';
 import {SELECTION_GLOW_WIDTH,SELECTION_GLOW_OPACITY,selectionOverlayLift} from './selectionGlow.ts';
 import {unitRenderMode,unitPresentationChanged,mapUnitsWithShips} from './unitPresentation.ts';
 import {FormationMotion,UnitMotion,unitMotionFrameInterval} from './unitMotion.ts';
@@ -52,7 +56,9 @@ import type { ConstructionKind, GameState, Vec2 } from '../game/types.ts';
 import { factionColor, NEUTRAL_LAND_COLOR } from '../game/factionColors.ts';
 export { factionColor, FACTION_COLORS } from '../game/factionColors.ts';
 interface Label {sprite:THREE.Sprite;canvas:HTMLCanvasElement;texture:THREE.CanvasTexture;key:string}
-interface Plaque {element:HTMLSpanElement;flag:HTMLImageElement;name:HTMLSpanElement;count:HTMLSpanElement}
+interface Plaque {element:HTMLSpanElement;flag:HTMLImageElement;name:HTMLSpanElement;count:HTMLSpanElement;merge?:HTMLSpanElement}
+/** The link glyph of src/ui/icons.tsx, drawn on the merge badge of a plaque. */
+const MERGE_BADGE='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.4 13.6a3.6 3.6 0 0 0 5.1 0l3.2-3.2a3.6 3.6 0 0 0-5.1-5.1l-1.3 1.3"/><path d="M13.6 10.4a3.6 3.6 0 0 0-5.1 0l-3.2 3.2a3.6 3.6 0 0 0 5.1 5.1l1.3-1.3"/></svg>';
 interface Range {start:number;count:number}
 /** No country palette: ownership is the only political color on the map. */
 function regionColor():THREE.Color { return new THREE.Color(NEUTRAL_LAND_COLOR); }
@@ -95,7 +101,7 @@ export class WorldRenderer {
   private captureTint:THREE.BufferAttribute;private captureKeys=new Map<number,number>();private captureDirty=new Set<number>();private captureColor=new THREE.Color();
   private labels:Label[]=[];
   private countryComponents:CountryLabel[]=[];
-  private countryGeometry=regionMoments(MAP);
+  private countryGeometry=mapRegionGeometry().moments;
   private countryCampaign='';
   private countryAnchorRevision=0;
   private countryLayer:HTMLDivElement;
@@ -114,7 +120,7 @@ export class WorldRenderer {
   private provinceLayer:HTMLDivElement;
   private dispatchPreview:DispatchPreview;
   private routeLayer:RoutePaintLayer;
-  private battleBadges:BattleBadges;
+  private battleBadges:BattleBadges;private cityFire:CityFireLayer;
   private battles:BattleView[]=[];private battlePower:Map<number,Map<number,number>>|undefined;private armies:ArmyView[]=[];private armyPlaques:ArmyPlaques;
   private selectedArmies=new Set<number>();private selectedGarrisons=new Set<number>();
   private readonly selectionBox=document.createElement('div');
@@ -126,10 +132,12 @@ export class WorldRenderer {
   private provinceLabels=new Map<number,Plaque>();
   private provincePlaquePositions=new Map<number,{x:number;y:number}>();
   private visiblePlaques=new Set<number>();
+  /** Plaque id → the group behind it that can merge with the selected region's group. */
+  private mergeTargets=new Map<number,string>();private mergeKey='';
   private plaqueTerritories:PlaqueTerritory[]=[];
   private plaqueByRegion=new Map<number,PlaqueTerritory>();
   private formationHeadings=new Map<number,number>();
-  private provinceAreas=this.countryGeometry.map(parts=>parts.reduce((area,part)=>area+part.area,0));
+  private provinceAreas=mapRegionGeometry().areas;
   private provinceGarrisons=new Uint32Array(0);
   private provinceFlags=new WeakMap<Flag,string>();
   private labelMeasure=document.createElement('canvas').getContext('2d')!;
@@ -171,7 +179,7 @@ export class WorldRenderer {
   private visibleArmyIds=new Set<number>();private plaquesWereMoving=false;
   private unitModels=new UnitModelRoster(this.scene,()=>{this.invalidated=true;});
   private infantryMotion=new InfantryMotion(this.unitModels.attackYawOffsets);
-  constructor(private host:HTMLElement,private onPick:(id:number,attack:boolean)=>void,private onMode:(near:boolean)=>void,private onDispatch:(sources:number[],target:number,fraction:MarchFraction)=>void,private onArmy:(id:number)=>void=()=>{},private onBoxSelect:(forces:MapForceSelection)=>void=()=>{}) {
+  constructor(private host:HTMLElement,private onPick:(id:number,attack:boolean)=>void,private onMode:(near:boolean)=>void,private onDispatch:(sources:number[],target:number,fraction:MarchFraction)=>void,private onArmy:(id:number)=>void=()=>{},private onBoxSelect:(forces:MapForceSelection)=>void=()=>{},private onMerge:(groups:string[],revision:number)=>void=()=>{}) {
     this.renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5));this.renderer.setClearColor(0x2c4147);
     this.camera.up.set(0,0,-1);
@@ -179,6 +187,7 @@ export class WorldRenderer {
     this.renderer.domElement.setAttribute('aria-label','世界战场');host.append(this.renderer.domElement);
     this.provinceLayer=document.createElement('div');this.provinceLayer.className='province-label-layer';this.provinceLayer.setAttribute('aria-hidden','true');
     this.countryLayer=document.createElement('div');this.countryLayer.className='country-label-layer';this.countryLayer.setAttribute('aria-hidden','true');host.append(this.countryLayer);
+    this.cityFire=new CityFireLayer(host);
     this.routeLayer=new RoutePaintLayer(this.scene,this.camera,LAND_Y,()=>{this.invalidated=true;});
     this.battleBadges=new BattleBadges(host);
     this.dispatchPreview=new DispatchPreview(host,this.routeLayer);host.append(this.provinceLayer);
@@ -273,7 +282,7 @@ export class WorldRenderer {
     this.heads=new THREE.InstancedMesh(new THREE.SphereGeometry(0.14,5,4),new THREE.MeshStandardMaterial({color:0xd2c8ad,roughness:1}),512);
     this.towns=new TownBuildings(this.scene,()=>{this.invalidated=true;this.backgroundFrame=true;});
     for(const mesh of [this.bodies,this.heads]){layerMapEntity(mesh,mesh.material as THREE.Material);mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.count=0;this.scene.add(mesh);}
-    host.addEventListener('pointerdown',this.plaquePointerDown,true);host.addEventListener('wheel',this.plaqueWheel,{passive:false});host.addEventListener('contextmenu',this.contextMenu);
+    host.addEventListener('pointerdown',this.plaquePointerDown,true);host.addEventListener('click',this.plaqueClick);host.addEventListener('wheel',this.plaqueWheel,{passive:false});host.addEventListener('contextmenu',this.contextMenu);
     window.addEventListener('keydown',this.dispatchKey,true);window.addEventListener('pointerdown',this.dispatchOutsidePointer,true);window.addEventListener('blur',this.cancelDispatch);
     document.addEventListener('visibilitychange',this.dispatchVisibility);
     const c=this.renderer.domElement;c.tabIndex=0;c.addEventListener('keydown',this.keyDown);c.addEventListener('pointerdown',this.pointerDown);c.addEventListener('pointermove',this.pointerMove);c.addEventListener('pointerup',this.pointerUp);c.addEventListener('pointercancel',this.pointerCancel);c.addEventListener('lostpointercapture',this.pointerCancel);c.addEventListener('wheel',this.wheel,{passive:false});
@@ -351,9 +360,17 @@ export class WorldRenderer {
       // The count is authoritative, even when changes to hidden garrisons need no draw.
       if(this.state?.units.length!==state.units.length)this.renderer.domElement.dataset.totalUnits=String(state.units.length);
     }
-    if(this.actor!==actor||this.state?.campaign!==state.campaign||this.state?.grouping.revision!==state.grouping.revision){this.cancelDispatch();this.invalidated=true;}
+    // Each new day the garrisoned towns fire (cityDefense.ts); the volley is drawn from the state as it arrives.
+    const volley=this.state?.campaign===state.campaign&&Math.floor(state.tick/PULSE_TICKS)>Math.floor(this.state.tick/PULSE_TICKS);
+    if(this.state&&this.state.campaign!==state.campaign)this.cityFire.clear();
+    if(this.actor!==actor||this.state?.campaign!==state.campaign){this.cancelDispatch();this.invalidated=true;}
+    else if(this.state?.grouping.revision!==state.grouping.revision)this.invalidated=true;
     this.actor=actor;
     this.state=state;
+    if(volley&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const shots=cityShots(state);
+      if(shots.length){this.cityFire.spawn(shots.map(shot=>({from:MAP[shot.region].center,to:{x:shot.unit.x,z:shot.unit.z}})),performance.now());this.invalidated=true;}
+    }
     if(battleChange)this.scheduleBattleContacts();
     if(this.dispatchDrag&&state.provinces[this.dispatchDrag.source].owner!==actor)this.cancelDispatch();
     const grouping=state.grouping,stamp=`${state.campaign}:${grouping.revision}`;
@@ -385,6 +402,9 @@ export class WorldRenderer {
         this.plaqueTerritories=plaqueTerritories(MAP,grouping,this.provinceAreas);
         this.plaqueByRegion.clear();for(const territory of this.plaqueTerritories)for(const id of territory.members)this.plaqueByRegion.set(id,territory);
         this.dispatchBoundaries.clear();this.dispatchTarget=null;
+        // Regrouping elsewhere (another country's merge, say) leaves a drag alone; a changed source territory ends it.
+        const drag=this.dispatchDrag,source=drag&&this.plaqueByRegion.get(drag.source);
+        if(drag&&(source?.id!==drag.source||source.members.length!==drag.members.length||source.members.some(id=>!drag.members.includes(id))))this.cancelDispatch();
       }
       this.groupingStamp=stamp;
       this.requestBorders(MAP.map(p=>grouping.atomToGroup[p.code]??`atom:${p.id}`));
@@ -392,7 +412,21 @@ export class WorldRenderer {
     }
     if(this.lang!==lang){this.invalidated=true;this.backgroundFrame=true;this.lastLabels=0;}this.lang=lang;this.renderer.domElement.setAttribute('aria-label',lang==='zh'?'世界战场':'World theatre');
     if(selected!==this.selected){this.selected=selected;this.drawSelection();this.lastLabels=0;this.selectionFrame=true;this.invalidated=true;}
+    const mergeKey=`${this.groupingStamp}:${this.countryAnchorRevision}:${this.selected}:${actor}:${state.winner}`;
+    if(mergeKey!==this.mergeKey){this.mergeKey=mergeKey;this.refreshMergeTargets();}
   }
+  /** Plaques of the groups that can join the selected region's group: you hold both whole and they touch. */
+  private refreshMergeTargets(){
+    const state=this.state!,targets=new Map<number,string>();
+    if(this.selected>=0&&state.winner===null)for(const group of mergeOptions(state,this.selected,this.actor)){
+      const territory=this.plaqueByRegion.get(regionOfAtom(group.atoms[0])!);
+      if(territory)targets.set(territory.id,group.id);
+    }
+    if(targets.size!==this.mergeTargets.size||[...targets].some(([id,group])=>this.mergeTargets.get(id)!==group)){this.mergeTargets=targets;this.lastLabels=0;this.invalidated=true;}
+    this.renderer.domElement.dataset.mergeTargets=String(targets.size);
+  }
+  /** Light up a region from outside the map (a merge choice in the region window); -1 clears it. */
+  previewRegion(id:number){if(this.mapInput.active)this.setHover(id);}
   private requestBorders(groups:string[]){
     this.borderPending={campaign:this.state!.campaign,revision:++this.borderRequest,owners:[...this.ownerIds],groups};this.renderer.domElement.dataset.borderLayoutState='pending';
     if(!this.borderWorker){
@@ -603,9 +637,18 @@ export class WorldRenderer {
     }else return;
     event.preventDefault();event.stopImmediatePropagation();
   };
+  private plaqueClick=(event:MouseEvent)=>{
+    const badge=(event.target as Element).closest?.('.province-plaque-merge');if(!badge)return;
+    event.preventDefault();event.stopPropagation();
+    const plaque=badge.closest<HTMLElement>('.province-label'),group=plaque&&this.mergeTargets.get(Number(plaque.dataset.region)),state=this.state;
+    if(!group||!state||!this.mapInput.active||!MAP[this.selected])return;
+    this.onMerge([state.grouping.atomToGroup[MAP[this.selected].code],group].sort(),state.grouping.revision);
+  };
   private plaqueWheel=(event:WheelEvent)=>{if(this.plaqueAt(event.target as Element))this.wheel(event);};
   private plaquePointerDown=(e:PointerEvent)=>{
     if(!this.mapInput.active)return;
+    // A merge badge is a button: it neither selects, pans nor starts a dispatch.
+    if((e.target as Element).closest?.('.province-plaque-merge')){e.preventDefault();e.stopPropagation();return;}
     if(e.pointerType==='mouse'&&e.button===1&&e.target!==this.renderer.domElement){
       this.pointerDown(e);e.stopPropagation();return;
     }
@@ -906,7 +949,7 @@ export class WorldRenderer {
       }
       candidates.sort((a,b)=>Number(b.selected)-Number(a.selected)||a.territory.id-b.territory.id);
       const accepted:LabelRect[]=[];
-      for(const {territory:{id,anchor},x,y,rect,pixelWidth,count,name,copy,selected} of candidates){
+      for(const {territory:{id,anchor,members},x,y,rect,pixelWidth,count,name,copy,selected} of candidates){
         if(accepted.some(other=>overlaps(other,rect,3)))continue;
         accepted.push(rect);next.add(id);
         this.provincePlaquePositions.set(id,{x,y});
@@ -932,6 +975,14 @@ export class WorldRenderer {
         element.style.transform=`translate(${x}px,${y}px) translate(-50%,-50%)`;element.style.width=`${pixelWidth}px`;
         element.dataset.region=String(id);element.dataset.owner=String(owner);element.dataset.selected=String(selected);
         element.dataset.anchorX=String(anchor.x);element.dataset.anchorZ=String(anchor.z);element.dataset.copy=String(copy);element.dataset.primary='true';
+        // A strategic region reads as a stack of plaques; a group that can join the selection carries a merge badge.
+        element.dataset.merged=String(members.length>1);
+        const mergeGroup=this.mapInput.active?this.mergeTargets.get(id):undefined;element.dataset.mergeTarget=String(Boolean(mergeGroup));
+        if(mergeGroup&&!plaque.merge){plaque.merge=document.createElement('span');plaque.merge.className='province-plaque-merge';plaque.merge.innerHTML=MERGE_BADGE;element.prepend(plaque.merge);}
+        if(plaque.merge){
+          plaque.merge.hidden=!mergeGroup;
+          const title=this.lang==='zh'?'与所选地块合并':'Merge with the selected region';if(plaque.merge.title!==title)plaque.merge.title=title;
+        }
       }
     }
     for(const id of this.visiblePlaques)if(!next.has(id))this.provinceLabels.get(id)!.element.hidden=true;
@@ -1115,7 +1166,7 @@ export class WorldRenderer {
     this.renderer.domElement.dataset.unitRenderMode=presentation;this.renderer.domElement.dataset.renderedSprites='0';this.renderer.domElement.dataset.renderedModels=String(this.bodies.count+this.unitModels.count);this.renderer.domElement.dataset.unitSpritePixels='0';
     this.renderer.domElement.dataset.unitModelAsset=!models?'none':this.unitModels.count?this.unitModels.source:fallback?'fallback':'none';
     this.renderer.domElement.dataset.unitModelKinds=this.unitModels.renderedKinds();
-    this.drawBattleBadges();this.drawArmyPlaques(time);
+    this.drawBattleBadges();this.drawArmyPlaques(time);this.drawCityFire(time);
     this.renderer.domElement.dataset.renderedIdleModels=String(this.unitModels.idling);
     this.renderer.domElement.dataset.renderedWalkingModels=String(this.unitModels.walking);
     this.renderer.domElement.dataset.renderedShootingModels=String(this.unitModels.shooting);
@@ -1144,6 +1195,14 @@ export class WorldRenderer {
     // paused snapshot), but project existing badges on every camera frame.
     const delay=100-(performance.now()-this.battleLast);
     if(delay>0)this.battleTimer=window.setTimeout(update,delay);else update();
+  }
+  private drawCityFire(time:number){
+    if(!this.cityFire.active)return;
+    const live=this.cityFire.draw(point=>{
+      const p=this.unitPoint.set(nearestWorldX(point.x,this.focus.x),LAND_Y+.6,point.z).project(this.camera);
+      return p.z<-1||p.z>1?null:{x:(p.x+1)*this.viewportWidth/2,y:(1-p.y)*this.viewportHeight/2};
+    },time);
+    if(live)this.invalidated=true;
   }
   private drawBattleBadges(){
     if(!this.state)return;
@@ -1212,8 +1271,8 @@ export class WorldRenderer {
   }
   dispose(){
     this.selectionBox.remove();
-    if(this.battleTimer!==null)window.clearTimeout(this.battleTimer);this.battleBadges.dispose();this.armyPlaques.dispose();
-    this.unitModels.dispose();this.towns.dispose();this.cancelDispatch();this.dispatchPreview.dispose();this.routeLayer.dispose();this.host.removeEventListener('pointerdown',this.plaquePointerDown,true);this.host.removeEventListener('wheel',this.plaqueWheel);this.host.removeEventListener('contextmenu',this.contextMenu);window.removeEventListener('keydown',this.dispatchKey,true);window.removeEventListener('pointerdown',this.dispatchOutsidePointer,true);window.removeEventListener('blur',this.cancelDispatch);document.removeEventListener('visibilitychange',this.dispatchVisibility);this.borderWorker?.terminate();this.borderWorker=null;this.countryText.dispose();this.flatMapCache.dispose();this.countryLayoutWorker?.terminate();this.countryLayoutWorker=null;this.mapSurface.dispose();this.coastShadow.dispose();this.politicalTint.dispose();this.selectionGlowWorker?.terminate();this.selectionGlowWorker=null;cancelAnimationFrame(this.animation);this.observer.disconnect();const c=this.renderer.domElement;c.removeEventListener('keydown',this.keyDown);c.removeEventListener('pointerdown',this.pointerDown);c.removeEventListener('pointermove',this.pointerMove);c.removeEventListener('pointerup',this.pointerUp);c.removeEventListener('pointercancel',this.pointerCancel);c.removeEventListener('lostpointercapture',this.pointerCancel);c.removeEventListener('wheel',this.wheel);
+    if(this.battleTimer!==null)window.clearTimeout(this.battleTimer);this.battleBadges.dispose();this.cityFire.dispose();this.armyPlaques.dispose();
+    this.unitModels.dispose();this.towns.dispose();this.cancelDispatch();this.dispatchPreview.dispose();this.routeLayer.dispose();this.host.removeEventListener('pointerdown',this.plaquePointerDown,true);this.host.removeEventListener('click',this.plaqueClick);this.host.removeEventListener('wheel',this.plaqueWheel);this.host.removeEventListener('contextmenu',this.contextMenu);window.removeEventListener('keydown',this.dispatchKey,true);window.removeEventListener('pointerdown',this.dispatchOutsidePointer,true);window.removeEventListener('blur',this.cancelDispatch);document.removeEventListener('visibilitychange',this.dispatchVisibility);this.borderWorker?.terminate();this.borderWorker=null;this.countryText.dispose();this.flatMapCache.dispose();this.countryLayoutWorker?.terminate();this.countryLayoutWorker=null;this.mapSurface.dispose();this.coastShadow.dispose();this.politicalTint.dispose();this.selectionGlowWorker?.terminate();this.selectionGlowWorker=null;cancelAnimationFrame(this.animation);this.observer.disconnect();const c=this.renderer.domElement;c.removeEventListener('keydown',this.keyDown);c.removeEventListener('pointerdown',this.pointerDown);c.removeEventListener('pointermove',this.pointerMove);c.removeEventListener('pointerup',this.pointerUp);c.removeEventListener('pointercancel',this.pointerCancel);c.removeEventListener('lostpointercapture',this.pointerCancel);c.removeEventListener('wheel',this.wheel);
     cancelAnimationFrame(this.hoverPickFrame);c.removeEventListener('pointerleave',this.clearHover);
     for(const geometry of this.hoverGlows.values())if(geometry!==this.selectionGlow.geometry)geometry.dispose();if(this.emptyGlow!==this.selectionGlow.geometry)this.emptyGlow.dispose();this.hoverGlows.clear();
     const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>();this.scene.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();const m=o as THREE.Mesh;if(m.geometry)geometries.add(m.geometry);if(m.material)for(const material of Array.isArray(m.material)?m.material:[m.material])materials.add(material);});for(const g of geometries)g.dispose();for(const m of materials)m.dispose();for(const l of this.labels)l.texture.dispose();if(this.labelTimer!==null)clearTimeout(this.labelTimer);this.countryLayer.remove();this.provinceLayer.remove();this.renderer.dispose();c.remove();}

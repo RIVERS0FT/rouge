@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame} from '../src/game/engine.ts';
+import {createGame,Engine} from '../src/game/engine.ts';
 import {runAiTurn} from '../src/game/ai.ts';
 import {MAP} from '../src/game/map.ts';
 import {BALANCE} from '../src/game/balance.ts';
@@ -29,14 +29,21 @@ function world({owners={},rest=-1,troops=[],armies=[]}={}){
 function plan(s,actor=1){const actions=[];runAiTurn(s,actor,action=>{actions.push(action);return {ok:true};});return actions;}
 const marches=actions=>actions.filter(a=>a.type==='march');
 
+// Town defences (cityDefense.ts): a garrisoned town adds walls and its daily fire, and shells attackers
+// before they can reply; the planner adds the strength lost on that approach (ai.ts).
+const CITY=BALANCE.city,infantry=stats(base.players[1],'infantry'),unitH=infantry.hp*(100+infantry.defense)/100,unitD=infantry.attack*infantry.attackSpeed;
+/** Battalion-equivalent strength of n infantry holding their town, and what an infantry attack must bring. */
+const held=n=>Math.sqrt(n*unitH/(1-CITY.defense)*(n*unitD+CITY.damage))/Math.sqrt(unitH*unitD);
+const approachLoss=Math.max(0,CITY.range-infantry.range-1.5)/infantry.speed*CITY.damage*100/(100+infantry.defense)/infantry.hp;
+const enough=(n,ratio)=>Math.ceil(ratio*held(n)+approachLoss-1e-9);
 const home=MAP.find(p=>p.playable&&p.neighbors.filter(playable).length>=3);
 const around=nearestFirst(home.id,home.neighbors.filter(playable));
 
-test('a neutral garrison is attacked only once the strength clears the neutral ratio, with the whole garrison',()=>{
- const neutral=around.map(n=>[-1,n,5]);
- assert.ok(4<AI.neutralAttackRatio*5&&5>=AI.neutralAttackRatio*5);
- assert.deepEqual(marches(plan(world({owners:{[home.id]:1},troops:[[1,home.id,4],...neutral]}))),[]);
- assert.deepEqual(marches(plan(world({owners:{[home.id]:1},troops:[[1,home.id,5],...neutral]}))),[{type:'march',from:home.id,to:around[0],fraction:1}]);
+test('a neutral garrison is attacked only once the strength clears the neutral ratio and its town, with the whole garrison',()=>{
+ const neutral=around.map(n=>[-1,n,5]),k=enough(5,AI.neutralAttackRatio);
+ assert.ok(k>5,'five guards and their town need more than five attackers');
+ assert.deepEqual(marches(plan(world({owners:{[home.id]:1},troops:[[1,home.id,k-1],...neutral]}))),[]);
+ assert.deepEqual(marches(plan(world({owners:{[home.id]:1},troops:[[1,home.id,k],...neutral]}))),[{type:'march',from:home.id,to:around[0],fraction:1}]);
 });
 
 test('an empty neighbour gets a small detachment, not the whole garrison',()=>{
@@ -53,12 +60,12 @@ const pincer=MAP.flatMap(x=>{
 })[0];
 
 test('neighbouring garrisons combine against a target neither could take alone',()=>{
- const {target,a,b}=pincer,rival=[2,target,6];
- assert.ok(5<AI.attackRatio*6&&10>=AI.attackRatio*6);
- assert.deepEqual(marches(plan(world({owners:{[target]:2},rest:1,troops:[rival,[1,a,5],[1,b,5]]}))),[
+ const {target,a,b}=pincer,rival=[2,target,6],k=enough(6,AI.attackRatio),half=Math.ceil(k/2);
+ assert.ok(half<k&&2*half>=k);
+ assert.deepEqual(marches(plan(world({owners:{[target]:2},rest:1,troops:[rival,[1,a,half],[1,b,half]]}))),[
   {type:'march',from:a,to:target,fraction:1},{type:'march',from:b,to:target,fraction:1},
  ]);
- assert.deepEqual(marches(plan(world({owners:{[target]:2},rest:1,troops:[rival,[1,a,5]]}))),[]);
+ assert.deepEqual(marches(plan(world({owners:{[target]:2},rest:1,troops:[rival,[1,a,half]]}))),[]);
 });
 
 test('a strong garrison attacks on its own when the nearest neighbour is too weak to wait for',()=>{
@@ -69,7 +76,7 @@ test('a strong garrison attacks on its own when the nearest neighbour is too wea
  })[0];
  assert.ok(outlier);
  const {target,near,far}=outlier;
- assert.deepEqual(marches(plan(world({owners:{[target]:2},rest:1,troops:[[2,target,6],[1,near,2],[1,far,10]]}))),[{type:'march',from:far,to:target,fraction:1}]);
+ assert.deepEqual(marches(plan(world({owners:{[target]:2},rest:1,troops:[[2,target,6],[1,near,2],[1,far,enough(6,AI.attackRatio)]]}))),[{type:'march',from:far,to:target,fraction:1}]);
 });
 
 test('front regions send what their reserve can spare to the main effort',()=>{
@@ -100,10 +107,11 @@ test('front regions send what their reserve can spare to the main effort',()=>{
 });
 
 test('a region facing another enemy keeps a reserve when it attacks elsewhere',()=>{
- const [weak,enemy]=around,s=world({owners:{[weak]:-1,[enemy]:2},rest:1,troops:[[1,home.id,8],[-1,weak,2],[2,enemy,10]]});
- // Ten rival battalions next door: half of their strength stays home, so only a quarter marches.
+ const [weak,enemy]=around,s=world({owners:{[weak]:-1,[enemy]:2},rest:1,troops:[[1,home.id,14],[-1,weak,2],[2,enemy,10]]});
+ // Ten rival battalions next door: half of their strength stays home, so only half of fourteen marches.
  assert.equal(Math.ceil(AI.reserveRatio*10),5);
- assert.deepEqual(marches(plan(s)),[{type:'march',from:home.id,to:weak,fraction:.25}]);
+ assert.ok(Math.floor(14*.5)>=enough(2,AI.neutralAttackRatio));
+ assert.deepEqual(marches(plan(s)),[{type:'march',from:home.id,to:weak,fraction:.5}]);
 });
 
 test('a threatened region keeps its garrison and a safe neighbour reinforces it',()=>{
@@ -116,13 +124,13 @@ test('a threatened region keeps its garrison and a safe neighbour reinforces it'
 });
 
 test('an attack that has fallen far behind is called back to the nearest own region',()=>{
- const [target]=around,army={id:7,owner:1,to:target,formed:0,size:3};
- const s=world({owners:{[home.id]:1,[target]:2},troops:[[2,target,10],[1,target,3,{army:7,armyStatus:'field',target}]],armies:[army]});
- assert.ok(3<AI.retreatBelow*10);
+ const [target]=around,army={id:7,owner:1,to:target,formed:0,size:4};
+ const s=world({owners:{[home.id]:1,[target]:2},troops:[[2,target,10],[1,target,4,{army:7,armyStatus:'field',target}]],armies:[army]});
+ assert.ok(4<AI.retreatBelow*held(10));
  assert.deepEqual(plan(s).filter(a=>a.type==='armyMarch'),[{type:'armyMarch',army:7,to:home.id}]);
  // Strong enough to stay: no recall.
- const holding=world({owners:{[home.id]:1,[target]:2},troops:[[2,target,4],[1,target,3,{army:7,armyStatus:'field',target}]],armies:[army]});
- assert.ok(3>=AI.retreatBelow*4);
+ const holding=world({owners:{[home.id]:1,[target]:2},troops:[[2,target,4],[1,target,4,{army:7,armyStatus:'field',target}]],armies:[army]});
+ assert.ok(4>=AI.retreatBelow*held(4));
  assert.deepEqual(plan(holding).filter(a=>a.type==='armyMarch'),[]);
 });
 
@@ -179,4 +187,61 @@ test('the planner draws no campaign randomness and repeats itself exactly',()=>{
  assert.ok(first.length>0);
  assert.deepEqual(s,before);
  assert.deepEqual(plan(structuredClone(before)),first);
+});
+
+// Consolidation (docs/AI.md, step 7).
+const merges=actions=>actions.filter(a=>a.type==='mergeGroups');
+const groupOf=(s,region)=>s.grouping.atomToGroup[MAP[region].code];
+/** Held by `owner`, with every playable land neighbour held too. */
+const inRear=(s,region,owner)=>s.provinces[region].owner===owner&&MAP[region].neighbors.every(n=>!playable(n)||s.provinces[n].owner===owner);
+
+test('two neighbouring rear regions merge, the lowest first; front and threatened regions stay apart',()=>{
+ const s=world({owners:{[home.id]:2},rest:1});
+ const rear=MAP.filter(m=>m.playable&&inRear(s,m.id,1)).map(m=>m.id);
+ const byId=(a,b)=>groupOf(s,a)<groupOf(s,b)?-1:1;
+ const first=rear.filter(r=>MAP[r].neighbors.some(n=>rear.includes(n))).sort(byId)[0];
+ const partner=MAP[first].neighbors.filter(n=>rear.includes(n)).sort(byId)[0];
+ assert.deepEqual(merges(plan(s)),[{type:'mergeGroups',groups:[groupOf(s,first),groupOf(s,partner)].sort(),expectedRevision:s.grouping.revision}]);
+ // Neighbours of the rival's region are the front: none of them is ever merged.
+ for(const n of home.neighbors.filter(playable))assert.ok(!merges(plan(s)).some(m=>m.groups.includes(groupOf(s,n))));
+ // An army marching on the first region makes it a threatened one.
+ const army={id:51,owner:2,to:first,formed:0,size:2};
+ const threatened=world({owners:{[home.id]:2},rest:1,troops:[[2,home.id,2,{army:51,armyStatus:'queued'}]],armies:[army]});
+ const [order]=merges(plan(threatened));
+ assert.ok(order);assert.ok(!order.groups.includes(groupOf(s,first)));
+});
+
+test('turn by turn the rear settles into strategic regions of at most mergeSize, fronts single',()=>{
+ // Country 1 holds everything within three steps of home; the rival holds the rest.
+ const steps=new Map([[home.id,0]]),queue=[home.id];
+ for(const r of queue)if(steps.get(r)<3)for(const n of MAP[r].neighbors)if(playable(n)&&!steps.has(n)){steps.set(n,steps.get(r)+1);queue.push(n);}
+ const s=world({owners:Object.fromEntries(queue.map(r=>[r,1])),rest:2});
+ const engine=new Engine(s);let turns=0;
+ for(;turns<60;turns++){let merged=false;runAiTurn(engine.state,1,action=>{const result=engine.command(1,action);if(action.type==='mergeGroups'){assert.equal(result.ok,true);merged=true;}return result;});if(!merged)break;}
+ assert.ok(turns>0&&turns<60);
+ const state=engine.state,limit=AI.mergeSize,own=state.grouping.groups.filter(g=>state.provinces[MAP.findIndex(m=>m.code===g.atoms[0])].owner===1);
+ const idOf=new Map(MAP.map(m=>[m.code,m.id]));
+ for(const g of own){
+  assert.ok(g.atoms.length<=limit,g.id);
+  if(g.atoms.length>1)assert.ok(g.atoms.every(code=>inRear(state,idOf.get(code),1)),g.id);
+ }
+ assert.ok(own.some(g=>g.atoms.length>1));
+ // Nothing is left that could still merge: no two neighbouring rear groups fit together.
+ const size=new Map(own.map(g=>[g.id,g.atoms.length])),rearGroup=g=>g.atoms.every(code=>inRear(state,idOf.get(code),1));
+ for(const g of own.filter(rearGroup))for(const code of g.atoms)for(const n of MAP[idOf.get(code)].neighbors){
+  const other=own.find(h=>h.id===state.grouping.atomToGroup[MAP[n].code]);
+  if(other&&other.id!==g.id&&rearGroup(other))assert.ok(size.get(g.id)+size.get(other.id)>limit,`${g.id}+${other.id}`);
+ }
+});
+
+test('an AI merge elsewhere does not void a merge the player chose at an older revision',()=>{
+ // Two neighbouring player regions beside the rival's home.
+ const a=around[0],b=MAP[a].neighbors.find(n=>playable(n)&&n!==home.id);
+ const s=world({owners:{[home.id]:2,[a]:0,[b]:0},rest:1});
+ const engine=new Engine(s),chosen={type:'mergeGroups',groups:[groupOf(s,a),groupOf(s,b)].sort(),expectedRevision:s.grouping.revision};
+ runAiTurn(engine.state,1,action=>engine.command(1,action));
+ assert.equal(engine.state.grouping.revision,s.grouping.revision+1);
+ assert.deepEqual(engine.command(0,chosen),{ok:true});
+ // A second command from the same old view names a group that has changed since.
+ assert.deepEqual(engine.command(0,{type:'splitGroup',group:chosen.groups[0],atoms:[MAP[a].code],expectedRevision:s.grouping.revision}),{ok:false,error:'staleRevision'});
 });

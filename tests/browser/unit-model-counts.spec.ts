@@ -1,6 +1,7 @@
 import {openMapSearch} from './map-search.ts';
 import {test,expect} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
+import {openArchives} from './lobby.ts';
 
 test('the pose texture reproduces both bone transforms for every infantry vertex and frame',async({page})=>{
  await page.route('**/infantry-poses',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
@@ -38,7 +39,7 @@ test('garrisons stay counted but invisible in both map modes for every faction a
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
  const fixture=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-unit-model-fixture.mjs'],{encoding:'utf8',maxBuffer:16*1024*1024}));
  await page.addInitScript(({key,value})=>localStorage.setItem(key,value),fixture);
- await page.goto('/');await page.getByTestId('open-saves').click();
+ await page.goto('/');await openArchives(page);
  await page.locator('.save-card').filter({hasText:'Unit model fixture'}).getByRole('button',{name:'载入',exact:true}).click();
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});
  await page.getByTestId('toggle-pause').click();

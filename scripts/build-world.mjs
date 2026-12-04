@@ -19,6 +19,7 @@ import {repartitionSwissRegions} from './apply-swiss-gameplay-regions.mjs';
 import {repartitionMaldives} from './apply-maldives-gameplay-regions.mjs';
 import {repartitionUkRegions} from './apply-uk-administrative-regions.mjs';
 import {repartitionFrenchRegions} from './apply-france-administrative-regions.mjs';
+import {repartitionRussianRegions} from './apply-russia-administrative-regions.mjs';
 import {consolidateStateRegions,applyCurrentStateMergers,applyAdministrativeGroupOverrides} from './apply-state-region-consolidation.mjs';
 const root=new URL('../',import.meta.url),output=new URL('src/generated/world.json',root);
 async function writeChanged(path,content){
@@ -85,7 +86,10 @@ const northAmericaGroups=applyReviewedStateIslands(source,southAmericaGroups,nor
 const approvedAdjacent=JSON.parse(await readFile(new URL('data/approved-adjacent-gameplay-regions.json',root)));
 const approvedAdjacentGroups=applyApprovedAdjacentGameplayRegions(source,northAmericaGroups,approvedAdjacent);
 const reviewedClassA=JSON.parse(await readFile(new URL('data/reviewed-class-a-gameplay-regions.json',root)));
-const finalGroups=applyReviewedClassAGameplayRegions(source,approvedAdjacentGroups,reviewedClassA);
+const reviewedGroups=applyReviewedClassAGameplayRegions(source,approvedAdjacentGroups,reviewedClassA);
+// Russia follows the Natural Earth federal subjects, replacing every earlier Russian merge.
+const russianRegions=JSON.parse(await readFile(new URL('data/russia-administrative-regions.json',root)));
+const finalGroups=repartitionRussianRegions(source,reviewedGroups,russianRegions);
 // Keep the source partition as provenance, and ship only operational membership
 // in the shared atlas. Audit/optimization logs never enter either JS bundle.
 const packGroups=groups=>groups.map(g=>({id:g.id,atomIds:g.sourceIds,legacyHint:g.legacyHint,reason:g.reason,...(g.displayName?{displayName:g.displayName}:{}),...(g.islandAttachments?{islandAttachments:g.islandAttachments}:{}),...(g.anchorAtomId?{anchorAtomId:g.anchorAtomId}:{}),...(g.searchAliases?{searchAliases:g.searchAliases}:{})}));

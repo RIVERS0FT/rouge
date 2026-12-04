@@ -1,5 +1,6 @@
 import {openMapSearch} from './map-search.ts';
 import {test,expect,type Page} from './static-host.ts';
+import {openSoloSetup,openArchives} from './lobby.ts';
 
 async function tick(page:Page){return Number(await page.getByTestId('game-clock').getAttribute('data-tick'));}
 async function assertFullscreen(page:Page){
@@ -68,7 +69,7 @@ async function assertFullscreen(page:Page){
 test('full-screen HUD: settings, archives, focus, pause preservation and responsive edges',async({page})=>{
  test.setTimeout(180000);
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto('/');await page.getByTestId('single-player').click();await page.getByTestId('begin-campaign').click();
+ await page.goto('/');await openSoloSetup(page);await page.getByTestId('begin-campaign').click();
  await expect(page.getByTestId('open-settings')).toBeVisible();
  await assertFullscreen(page);
  await page.getByTestId('toggle-pause').click();
@@ -121,7 +122,7 @@ test('full-screen HUD: settings, archives, focus, pause preservation and respons
   await page.mouse.move(760,550);await page.mouse.down({button:'middle'});await page.mouse.move(760,y,{steps:10});await page.mouse.up({button:'middle'});
   await page.locator('.world canvas').focus();await page.keyboard.press('-');await assertFullscreen(page);
  }
- await page.reload();await page.getByTestId('open-saves').click();
+ await page.reload();await openArchives(page);
  await page.locator('.save-card').filter({hasText:'Fullscreen slot'}).getByRole('button',{name:'Load',exact:true}).click();
  await expect(page.getByTestId('commander-portrait')).toHaveAttribute('data-leader','warden');
  await expect(page.getByTestId('open-settings')).toBeVisible();

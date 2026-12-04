@@ -1,8 +1,9 @@
 import {test,expect} from './static-host.ts';
+import {openSoloSetup} from './lobby.ts';
 test('setup chooses exactly one of four units and starts a non-infantry army',async({page})=>{
  await page.goto('/');
  await page.getByRole('button',{name:'English',exact:true}).click();
- await page.getByTestId('single-player').click();
+ await openSoloSetup(page);
  for(const kind of ['infantry','cavalry','artillery','engineer']){
   await page.getByTestId('choose-unit-'+kind).click();
   await expect(page.locator('.unit-card[aria-pressed="true"]')).toHaveCount(1);

@@ -1,9 +1,10 @@
 import {openMapSearch} from './map-search.ts';
 import {test,expect,type Page} from './static-host.ts';
 import {project} from '../../src/game/geo.ts';
+import {openSoloSetup} from './lobby.ts';
 
 async function ready(page:Page){
- await page.goto('/');await page.getByTestId('single-player').click();await page.getByTestId('begin-campaign').click();
+ await page.goto('/');await openSoloSetup(page);await page.getByTestId('begin-campaign').click();
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});
  const canvas=page.locator('.world canvas');await expect(canvas).toHaveAttribute('data-input-context','game');
  await canvas.focus();await page.keyboard.press('Space');await home(page);

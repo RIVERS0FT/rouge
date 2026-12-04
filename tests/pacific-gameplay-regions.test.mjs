@@ -37,9 +37,9 @@ test('Pacific plan collapses complete source groups into named locked gameplay r
  }
  assert.equal(MAP_METADATA.count,finalRegionCount);
  assert.equal(MAP_METADATA.playableCount,MAP_METADATA.count-4);
- assert.equal(MAP_ID,'earth-natural-earth-admin1-511-regions-v28');
- assert.equal(STATE_VERSION,30);assert.equal(SAVE_PREFIX,'rouge.save.natural-earth-admin1.regions.v30.');
- assert.equal(RULES_ID,'admin1-locked-game-regions-v47');
+ assert.equal(MAP_ID,'earth-natural-earth-admin1-511-regions-v29');
+ assert.equal(STATE_VERSION,31);assert.equal(SAVE_PREFIX,'rouge.save.natural-earth-admin1.regions.v31.');
+ assert.equal(RULES_ID,'admin1-locked-game-regions-v48');
 });
 
 test('Pacific grouping links never widen physical land; original coastlines and source country tags survive byte-for-byte',()=>{

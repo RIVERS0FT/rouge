@@ -39,9 +39,11 @@ export function RoomHero({language, leader, appearance, flag, name, tags, edit}:
 }
 
 /** One seat of a room: faction colour, flag (a hatched plate for computer seats), name, tags,
- * a detail such as the portrait title, and the connection of human players in a live room. */
-export function SeatRow({language, index, name, flag, detail, you = false, host = false, ai = false, connected}: {
+ * a detail such as the portrait title, the connection of human players in a live room, and for
+ * the host a way to remove the player. */
+export function SeatRow({language, index, name, flag, detail, you = false, host = false, ai = false, connected, onRemove, removeLabel}: {
  language: Language; index: number; name: string; flag?: Flag; detail?: string; you?: boolean; host?: boolean; ai?: boolean; connected?: boolean;
+ onRemove?: () => void; removeLabel?: string;
 }) {
  return <div className="seat" data-ai={ai} data-you={you || undefined}>
   <span className="faction-dot" style={{background: factionColor(index)}}/>
@@ -51,5 +53,6 @@ export function SeatRow({language, index, name, flag, detail, you = false, host 
   {host && <b className="seat-tag">{t(language, 'host')}</b>}
   {detail && <small>{detail}</small>}
   {connected !== undefined && <span className="seat-status" data-connected={connected}><span className="seat-status-text">{t(language, connected ? 'connected' : 'offline')}</span></span>}
+  {onRemove && <button type="button" className="quiet seat-remove" data-testid={`remove-seat-${index}`} onClick={onRemove} aria-label={removeLabel} title={removeLabel}>{t(language, 'kick')}</button>}
  </div>;
 }

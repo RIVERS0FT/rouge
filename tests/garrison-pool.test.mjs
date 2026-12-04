@@ -69,8 +69,9 @@ test('pooled troops still count for Massed Ranks',()=>{
  for(const u of troops)u.province=home.id;
  assert.ok(troops.length>=BALANCE.talents.massedRanks.minUnits);
  const awake=[troops[0]];
- assert.equal(combatLanes(awake,s,statsFor).taken[0],0);
- assert.equal(combatLanes(awake,s,statsFor,undefined,troops).taken[0],BALANCE.talents.massedRanks.damageReduction);
+ // Every garrison at home has its town's walls; the eight battalions add Massed Ranks.
+ assert.equal(combatLanes(awake,s,statsFor).taken[0],BALANCE.city.defense);
+ assert.equal(combatLanes(awake,s,statsFor,undefined,troops).taken[0],BALANCE.city.defense+BALANCE.talents.massedRanks.damageReduction);
 });
 
 test('pooling reads only the current state: a rebuilt engine continues the campaign identically',()=>{

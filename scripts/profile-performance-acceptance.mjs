@@ -9,7 +9,7 @@ import {validateState} from '../src/game/save.ts';
 import {MAP} from '../src/game/map.ts';
 
 const options=Object.fromEntries(process.argv.slice(2).map(a=>{const [key,...value]=a.replace(/^--/,'').split('=');return [key,value.join('=')];}));
-const directory=resolve(options.output??'docs/performance/2026-11-15-acceptance');
+const directory=resolve(options.output??'artifacts/performance-acceptance');
 const duration=Number(options.duration??60000),warmup=Number(options.warmup??60000);
 if(!Number.isFinite(duration)||duration<60000||!Number.isFinite(warmup)||warmup<60000)throw Error('Acceptance requires at least 60000ms warmup and measurement.');
 await mkdir(directory,{recursive:true});await mkdir('.cache',{recursive:true});

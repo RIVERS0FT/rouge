@@ -1,5 +1,6 @@
 import {test,expect} from './static-host.ts';
 import {waitForRuntime} from './readiness';
+import {openSoloSetup,openArchives} from './lobby.ts';
 test('menu → setup → real WebGL game → upgrade → multi-slot save → reload',async({page})=>{
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
  await page.addInitScript(()=>Object.defineProperty(globalThis.crypto,'randomUUID',{value:undefined,configurable:true}));
@@ -7,7 +8,7 @@ test('menu → setup → real WebGL game → upgrade → multi-slot save → rel
  await page.getByRole('button',{name:'English',exact:true}).click();await expect(page.getByTestId('single-player')).toContainText('Create game');
  await expect(page.getByRole('heading',{name:'ROUGE',exact:true})).toBeVisible();
  await page.screenshot({path:'artifacts/menu.png'});
- await page.getByTestId('single-player').click();await page.getByTestId('commander-name').fill('E2E Commander');await page.getByTestId('begin-campaign').click();
+ await openSoloSetup(page);await page.getByTestId('commander-name').fill('E2E Commander');await page.getByTestId('begin-campaign').click();
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});
  await expect(page.locator('.commander-player')).toContainText('E2E Commander');await expect(page.locator('.render-error')).toHaveCount(0);await expect(page.locator('.world canvas')).toBeVisible();
  await page.getByTestId('toggle-pause').click();await expect(page.getByTestId('toggle-pause')).toHaveText('▶');
@@ -18,6 +19,6 @@ test('menu → setup → real WebGL game → upgrade → multi-slot save → rel
  await page.getByPlaceholder('Save name').fill('Second slot');await page.getByTestId('create-save').click();
  await expect(page.locator('.save-card')).toHaveCount(2);await page.getByRole('button',{name:'Close',exact:true}).first().click();
  await page.locator('.world canvas').focus();await page.keyboard.press('End');await page.waitForTimeout(1500);await page.screenshot({path:'artifacts/game-3d.png'});
- await page.reload();await waitForRuntime(page);await page.getByTestId('open-saves').click();await expect(page.locator('.save-card')).toHaveCount(2);await page.locator('.save-card').filter({hasText:'First slot'}).getByRole('button',{name:'Load',exact:true}).click();
+ await page.reload();await waitForRuntime(page);await openArchives(page);await expect(page.locator('.save-card')).toHaveCount(2);await page.locator('.save-card').filter({hasText:'First slot'}).getByRole('button',{name:'Load',exact:true}).click();
  await expect(page.locator('.commander-player')).toContainText('E2E Commander');expect(errors).toEqual([]);
 });

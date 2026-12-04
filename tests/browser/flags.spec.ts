@@ -1,6 +1,7 @@
 import {test,expect} from './static-host.ts';
+import {openSoloSetup} from './lobby.ts';
 test('cosmetic leader choice and custom flag survive close/reopen and appear in game',async({page})=>{
- await page.goto('/');await page.getByTestId('single-player').click();await page.getByTestId('edit-player-leader').click();
+ await page.goto('/');await openSoloSetup(page);await page.getByTestId('edit-player-leader').click();
  await expect(page.locator('.leader-copy>b')).toContainText(['铁壁统帅','机动先锋','军需总监']);
  await expect(page.locator('.leader-copy p')).toHaveCount(0);
  await page.keyboard.press('Escape');await page.getByTestId('edit-player-flag').click();
@@ -16,7 +17,7 @@ test('cosmetic leader choice and custom flag survive close/reopen and appear in 
  await expect(page.getByTestId('commander-portrait')).toBeVisible();
 });
 test('all national presets are selectable and editor fits mobile landscape',async({page})=>{
- await page.setViewportSize({width:844,height:390});await page.goto('/');await page.getByTestId('single-player').click();await page.getByTestId('edit-player-flag').click();
+ await page.setViewportSize({width:844,height:390});await page.goto('/');await openSoloSetup(page);await page.getByTestId('edit-player-flag').click();
  for(const id of ['cn','fr','de','it','jp','gb','us','ch']){
   await page.getByLabel('旗帜类型',{exact:true}).selectOption(id);
   await expect(page.getByTestId('flag-editor').getByRole('img')).toBeVisible();
@@ -26,7 +27,7 @@ test('all national presets are selectable and editor fits mobile landscape',asyn
 });
 
 test('cloth previews stay animated with reduced motion while the drawing surface remains still',async({page})=>{
- await page.goto('/');await page.getByTestId('single-player').click();await page.getByTestId('edit-player-flag').click();
+ await page.goto('/');await openSoloSetup(page);await page.getByTestId('edit-player-flag').click();
  await page.getByLabel('旗帜类型',{exact:true}).selectOption('custom');
  const preview=page.locator('.flag-controls .player-flag');await expect(preview).toHaveClass(/is-cloth/);
  // Every clip, gradient and href inside a banner resolves to an id of that same banner.
@@ -51,7 +52,7 @@ test('cloth previews stay animated with reduced motion while the drawing surface
 });
 
 test('every computer faction flies a distinct real flag beside its name',async({page})=>{
- await page.goto('/');await page.getByTestId('single-player').click();
+ await page.goto('/');await openSoloSetup(page);
  await page.getByTestId('setup-ai-count').fill('7');await page.getByTestId('begin-campaign').click();
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});
  await expect(page.getByTestId('province-owner-name')).toHaveText('指挥官');

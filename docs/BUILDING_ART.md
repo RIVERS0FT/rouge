@@ -1,5 +1,7 @@
 # Modern architecture in tactical view
 
+**职责**　维护建筑模型、材质、设施与模型槽位的对应、按需加载和资源回退。建筑收益见 [战役规则](GAME_DESIGN.md)，碰撞约束见 [兵团碰撞](UNIT_COLLISION.md)。
+
 The four original Rouge modern building meshes are packed unchanged into
 `src/render/assets/modern-buildings.glb` with the one common embedded 512×512 atlas.
 To regenerate it from the four editable v3 exports (names listed below):

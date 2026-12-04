@@ -136,11 +136,11 @@ DPR 1.25。每个窗口持续六秒，以实际地图绘制次数统计，排除
 - 国家布局与政治边界生成使用 Worker，等待 ready 后发送初始状态。
 - 国名采用本地 Noto Serif SC 700，字体、深色字色和米色描边规则匹配山河沙盘。
   曲线在世界空间复用，字形光栅化与距离场生成在 Worker 完成，缩放不更换字形贴图。
-  细节见 [COUNTRY_TYPOGRAPHY.md](COUNTRY_TYPOGRAPHY.md)。
+  细节见 [COUNTRY_TYPOGRAPHY.md](../docs/COUNTRY_TYPOGRAPHY.md)。
 - Natural Earth II 1:10m 原图转换为最高 16384 世界宽度的分块 LOD。
   650 个 WebP 合计约 10 MiB；桌面最多 48 个、紧凑设备最多 24 个驻留图块，
   并使用有容量上限的本地缓存。开始菜单和对局共用同一套底图。
-  当前使用原图明暗细节，保留游戏政治配色。详见 [MAP_SURFACES.md](MAP_SURFACES.md)。
+  当前使用原图明暗细节，保留游戏政治配色。详见 [MAP_SURFACES.md](../docs/MAP_SURFACES.md)。
 
 ## 与地图测试分开的模拟改进
 

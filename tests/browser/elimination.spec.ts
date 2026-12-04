@@ -1,11 +1,12 @@
 import {test,expect,type Page} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
 import {openMapSearch} from './map-search.ts';
+import {openArchives} from './lobby.ts';
 
 async function loadEliminatedMatch(page:Page){
  const fixture=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-eliminated-fixture.mjs'],{encoding:'utf8',maxBuffer:16*1024*1024}));
  await page.addInitScript(({key,value})=>localStorage.setItem(key,value),fixture);
- await page.goto('/');await page.getByTestId('open-saves').click();
+ await page.goto('/');await openArchives(page);
  await page.locator('.save-card').filter({hasText:'Eliminated country fixture'}).getByRole('button',{name:'载入',exact:true}).click();
  await expect(page.locator('.app.is-game')).toHaveAttribute('data-local-ready','true',{timeout:60000});
  return fixture;

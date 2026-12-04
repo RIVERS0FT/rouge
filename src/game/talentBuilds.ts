@@ -12,6 +12,7 @@ export const SAMPLE_BUILDS:readonly SampleBuild[]=[
  {id:'hoarder',cards:['treasury','warChest'],need:2},
  {id:'blitz',cards:['shockAssault','siegeLines','encirclement'],need:3},
  {id:'lastStand',cards:['martyrs','militia','fieldMedicine','logistics'],need:3},
+ {id:'ironCity',cards:['gunCrews','grandGarrison','cityGuns','stoutWalls'],need:3},
 ];
 /** Sample builds whose required number of cards this talent list holds. */
 export function formedBuilds(talents:readonly string[]):string[]{

@@ -1,5 +1,6 @@
 import {test,expect,type Page} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
+import {openArchives} from './lobby.ts';
 const fixture=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-dispatch-fixture.mjs'],{encoding:'utf8',maxBuffer:16*1024*1024}));
 
 async function loadFixture(page:Page,language:'zh'|'en'){
@@ -12,7 +13,7 @@ async function loadFixture(page:Page,language:'zh'|'en'){
   for(const save of saves)localStorage.setItem(save.key,save.value);
   localStorage.setItem('rouge.language',language);
  },{saves:fixture.saves as {key:string;value:string}[],language});
- await page.goto('/');await page.getByTestId('open-saves').click();
+ await page.goto('/');await openArchives(page);
  await page.locator('.save-card').filter({has:page.getByRole('heading',{name:'Dispatch fixture',exact:true})}).getByRole('button',{name:language==='zh'?'载入':'Load',exact:true}).click();
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});
  await page.getByTestId('toggle-pause').click();await expect(page.getByTestId('toggle-pause')).toHaveText('▶');

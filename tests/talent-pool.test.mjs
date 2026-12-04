@@ -18,10 +18,10 @@ function game(kind='infantry'){
  return new Engine(createGame([{name:'A',leader:'warden',loadout:[kind]},{name:'B',leader:'steward',loadout:['infantry']}],42));
 }
 
-test('59 translated talents keep all 24 legacy IDs; every unit kind draws the 42 universal talents plus its own signatures',()=>{
- assert.equal(TALENTS.length,59);assert.equal(new Set(TALENTS.map(t=>t.id)).size,59);
+test('63 translated talents keep all 24 legacy IDs; every unit kind draws the 46 universal talents plus its own signatures',()=>{
+ assert.equal(TALENTS.length,63);assert.equal(new Set(TALENTS.map(t=>t.id)).size,63);
  for(const id of LEGACY)assert.ok(TALENT_BY_ID.has(id),id);
- assert.equal(TALENTS.filter(t=>!t.kinds).length,42);
+ assert.equal(TALENTS.filter(t=>!t.kinds).length,46);
  for(const t of TALENTS){
   for(const key of [t.id,t.id+'.desc']){assert.equal(STRINGS[key]?.length,2,key);assert.ok(STRINGS[key].every(value=>value.trim().length),key);}
   if(t.kinds)assert.equal(t.kinds.length,1,`${t.id} belongs to exactly one unit kind`);
@@ -29,7 +29,7 @@ test('59 translated talents keep all 24 legacy IDs; every unit kind draws the 42
  const signatures=new Map(KINDS.map(kind=>[kind,TALENTS.filter(t=>t.kinds?.includes(kind)).map(t=>t.id)]));
  for(const kind of KINDS){
   assert.equal(signatures.get(kind).length,kind==='engineer'?3:2,kind);
-  assert.equal(pool(kind).length,42+signatures.get(kind).length,kind);
+  assert.equal(pool(kind).length,46+signatures.get(kind).length,kind);
  }
  // Kinds of one family no longer share a pool: every unit kind has its own cards.
  assert.notDeepEqual(signatures.get('infantry'),signatures.get('skirmisher'));
@@ -50,7 +50,7 @@ test('design graph: conditions can be produced, cards connect to at least two ot
 });
 
 test('sample builds are made of universal cards, are translated and are recognised once enough cards are held',()=>{
- assert.equal(SAMPLE_BUILDS.length,6);
+ assert.equal(SAMPLE_BUILDS.length,7);
  for(const build of SAMPLE_BUILDS){
   assert.ok(build.need>=2&&build.need<=build.cards.length,build.id);
   for(const id of build.cards){const t=TALENT_BY_ID.get(id);assert.ok(t&&!t.kinds,`${build.id}/${id}`);}

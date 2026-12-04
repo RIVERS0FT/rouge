@@ -1,12 +1,13 @@
 import {test,expect} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
 import {openMapSearch} from './map-search.ts';
+import {openArchives} from './lobby.ts';
 
 test('construction spends shared funds and targets only the chosen base region in a merged territory',async({page})=>{
  test.setTimeout(180000);
  const fixture=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-territory-ui-fixture.mjs'],{encoding:'utf8',maxBuffer:16*1024*1024}));
  await page.addInitScript(({key,value})=>localStorage.setItem(key,value),fixture);
- await page.goto('/');await page.getByRole('button',{name:'English',exact:true}).click();await page.getByTestId('open-saves').click();
+ await page.goto('/');await page.getByRole('button',{name:'English',exact:true}).click();await openArchives(page);
  await page.locator('.save-card').filter({hasText:'Territory UI fixture'}).getByRole('button',{name:'Load',exact:true}).click();
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});
  await page.getByTestId('toggle-pause').click();

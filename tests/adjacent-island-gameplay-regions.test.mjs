@@ -1,4 +1,4 @@
-import {isReviewedOceanBatch,oceanScopeOf,correctedAnchor,finalRegionCount,finalPlayableCount} from './reviewed-ocean-fixtures.mjs';
+import {isReviewedOceanBatch,isRussianRepartition,oceanScopeOf,correctedAnchor,finalRegionCount,finalPlayableCount} from './reviewed-ocean-fixtures.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -90,43 +90,43 @@ test('all reviewed attachments are grouping-only and all original terrain data a
  const serialize=({id,sourceIds,legacyHint,reason,displayName,islandAttachments,anchorAtomId,searchAliases})=>
   ({id,atomIds:sourceIds,legacyHint,reason,...(displayName?{displayName}:{}),...(islandAttachments?{islandAttachments}:{}),
     ...(anchorAtomId?{anchorAtomId}:{}),...(searchAliases?{searchAliases}:{})});
- assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(id=>isReviewedOceanBatch(id)||isAdjacentIslandBatch(id))),
-   prior.filter(g=>!g.sourceIds.some(isAdjacentIslandBatch)&&!g.sourceIds.some(isReviewedOceanBatch)).map(serialize));
+ assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(id=>isReviewedOceanBatch(id)||isRussianRepartition(id)||isAdjacentIslandBatch(id))),
+   prior.filter(g=>!g.sourceIds.some(isAdjacentIslandBatch)&&!g.sourceIds.some(id=>isReviewedOceanBatch(id)||isRussianRepartition(id))).map(serialize));
  assert.deepEqual(atlas.provinces.map(({code,sourceId,...p})=>p),base.provinces);
- const beforePacific=applyAdjacentIslandMergers(base,prior,plan).filter(g=>!g.sourceIds.some(isReviewedOceanBatch));
- assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(isReviewedOceanBatch)),beforePacific.map(serialize));
+ const beforePacific=applyAdjacentIslandMergers(base,prior,plan).filter(g=>!g.sourceIds.some(id=>isReviewedOceanBatch(id)||isRussianRepartition(id)));
+ assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(id=>isReviewedOceanBatch(id)||isRussianRepartition(id))),beforePacific.map(serialize));
  const beforeIndian=applyPacificGameplayRegions(base,applyAdjacentIslandMergers(base,prior,plan),pacific,readGzip('state-regions-1.13.7'));
- const mergedAfterPacific=id=>isIndianOceanBatch(id)||isAtlanticBatch(id)||isAfricaBatch(id)||isSouthAmericaBatch(id)||isNorthAmericaBatch(id)||isApprovedAdjacentBatch(id)||isClassABatch(id);
+ const mergedAfterPacific=id=>isIndianOceanBatch(id)||isAtlanticBatch(id)||isAfricaBatch(id)||isSouthAmericaBatch(id)||isNorthAmericaBatch(id)||isApprovedAdjacentBatch(id)||isClassABatch(id)||isRussianRepartition(id);
  assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(mergedAfterPacific)),
   beforeIndian.filter(g=>!g.sourceIds.some(mergedAfterPacific)).map(serialize));
  const beforeAtlantic=applyReviewedStateIslands(base,beforeIndian,indian,readGzip('state-regions-1.13.7'),
   {label:'Indian Ocean',reason:'victoria-3-reviewed-indian-ocean-region'});
- const mergedAfterIndian=id=>isAtlanticBatch(id)||isAfricaBatch(id)||isSouthAmericaBatch(id)||isNorthAmericaBatch(id)||isApprovedAdjacentBatch(id)||isClassABatch(id);
+ const mergedAfterIndian=id=>isAtlanticBatch(id)||isAfricaBatch(id)||isSouthAmericaBatch(id)||isNorthAmericaBatch(id)||isApprovedAdjacentBatch(id)||isClassABatch(id)||isRussianRepartition(id);
  assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(mergedAfterIndian)),
   beforeAtlantic.filter(g=>!g.sourceIds.some(mergedAfterIndian)).map(serialize));
  const beforeAfrica=applyReviewedStateIslands(base,beforeAtlantic,atlantic,readGzip('state-regions-1.13.7'),
   {label:'Atlantic',reason:'victoria-3-reviewed-atlantic-region'});
- const mergedAfterAtlantic=id=>isAfricaBatch(id)||isSouthAmericaBatch(id)||isNorthAmericaBatch(id)||isApprovedAdjacentBatch(id)||isClassABatch(id);
+ const mergedAfterAtlantic=id=>isAfricaBatch(id)||isSouthAmericaBatch(id)||isNorthAmericaBatch(id)||isApprovedAdjacentBatch(id)||isClassABatch(id)||isRussianRepartition(id);
  assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(mergedAfterAtlantic)),
   beforeAfrica.filter(g=>!g.sourceIds.some(mergedAfterAtlantic)).map(serialize));
  const beforeSouthAmerica=applyReviewedStateIslands(base,beforeAfrica,africa,readGzip('state-regions-1.13.7'),
   {label:'Africa',reason:'victoria-3-reviewed-africa-region',allowNewAttachments:false});
- const mergedAfterAfrica=id=>isSouthAmericaBatch(id)||isNorthAmericaBatch(id)||isApprovedAdjacentBatch(id)||isClassABatch(id);
+ const mergedAfterAfrica=id=>isSouthAmericaBatch(id)||isNorthAmericaBatch(id)||isApprovedAdjacentBatch(id)||isClassABatch(id)||isRussianRepartition(id);
  assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(mergedAfterAfrica)),
   beforeSouthAmerica.filter(g=>!g.sourceIds.some(mergedAfterAfrica)).map(serialize));
  const beforeNorthAmerica=applyReviewedStateIslands(base,beforeSouthAmerica,southAmerica,readGzip('state-regions-1.13.7'),
   {label:'South America',reason:'victoria-3-reviewed-south-america-region',allowNewAttachments:false});
- const mergedAfterSouthAmerica=id=>isNorthAmericaBatch(id)||isApprovedAdjacentBatch(id)||isClassABatch(id);
+ const mergedAfterSouthAmerica=id=>isNorthAmericaBatch(id)||isApprovedAdjacentBatch(id)||isClassABatch(id)||isRussianRepartition(id);
  assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(mergedAfterSouthAmerica)),
   beforeNorthAmerica.filter(g=>!g.sourceIds.some(mergedAfterSouthAmerica)).map(serialize));
  const beforeApproved=applyReviewedStateIslands(base,beforeNorthAmerica,northAmerica,readGzip('state-regions-1.13.7'),
   {label:'North America',reason:'victoria-3-reviewed-north-america-region',allowNewAttachments:false});
- const mergedAfterNorthAmerica=id=>isApprovedAdjacentBatch(id)||isClassABatch(id);
+ const mergedAfterNorthAmerica=id=>isApprovedAdjacentBatch(id)||isClassABatch(id)||isRussianRepartition(id);
  assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(mergedAfterNorthAmerica)),
   beforeApproved.filter(g=>!g.sourceIds.some(mergedAfterNorthAmerica)).map(serialize));
  const beforeClassA=applyApprovedAdjacentGameplayRegions(base,beforeApproved,adjacentApproved);
- assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(isClassABatch)),
-  beforeClassA.filter(g=>!g.sourceIds.some(isClassABatch)).map(serialize));
+ assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(id=>isClassABatch(id)||isRussianRepartition(id))),
+  beforeClassA.filter(g=>!g.sourceIds.some(id=>isClassABatch(id)||isRussianRepartition(id))).map(serialize));
 });
 
 test('unreviewed Guangdong additions or missing administrative links are rejected',()=>{
@@ -138,7 +138,7 @@ test('unreviewed Guangdong additions or missing administrative links are rejecte
 
 test('all nine approved scopes are single playable regions and representative routes remain seaborne',()=>{
  assert.equal(MAP_METADATA.count,finalRegionCount);assert.equal(MAP_METADATA.playableCount,finalPlayableCount);assert.equal(MAP_METADATA.sourceAtomCount,4596);
- assert.equal(MAP_ID,'earth-natural-earth-admin1-511-regions-v28');assert.equal(STATE_VERSION,30);assert.equal(RULES_ID,'admin1-locked-game-regions-v47');
+ assert.equal(MAP_ID,'earth-natural-earth-admin1-511-regions-v29');assert.equal(STATE_VERSION,31);assert.equal(RULES_ID,'admin1-locked-game-regions-v48');
  assert.equal(plan.regions.length,9);
  const targets=new Set(),nav=new TerrainNavigator();
  for(const row of plan.regions.slice(1)){
