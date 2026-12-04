@@ -1,13 +1,16 @@
 import {test,expect} from './static-host.ts';
 import {waitForRuntime} from './readiness.ts';
+import {openSoloSetup,redeployIn} from './lobby.ts';
 
 for(const [width,height] of [[1190,1017],[1440,960],[1280,720],[390,844],[360,640],[844,390]]){
  test(`all unit attributes fit without tooltip scrolling at ${width}x${height}`,async({page})=>{
+  // Sixteen tooltips in two languages, after a pass through the 3D lobby.
+  test.setTimeout(150000);
   await page.setViewportSize({width,height});
   await page.goto('/');await waitForRuntime(page);
-  for(const language of ['简体中文','English']){
-   await page.getByRole('button',{name:language,exact:true}).click();
-   await page.getByTestId('single-player').click();
+  for(const language of ['简体中文','English'] as const){
+   if(language==='简体中文'){await page.getByRole('button',{name:language,exact:true}).click();await openSoloSetup(page);}
+   else await redeployIn(page,language);
    for(const kind of ['infantry','cavalry','artillery','engineer','skirmisher','grenadier','heavyCavalry','horseArtillery']){
     await page.getByTestId(`choose-unit-${kind}`).click();
     const tooltip=page.getByTestId(`unit-tooltip-${kind}`);

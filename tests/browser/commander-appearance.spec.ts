@@ -17,7 +17,10 @@ test('both players design a commander and see each other in the lobby',async({br
   const shaderErrors:string[]=[];
   host.on('console',msg=>{if(msg.type()==='error'&&msg.text().includes('Shader Error'))shaderErrors.push(msg.text());});
   await host.goto('/');await host.getByRole('button',{name:'创建游戏',exact:true}).click();
+  // Inviting opens the LAN room; the 3D room loads once the invitation closes.
+  await host.getByTestId('lobby-invite').click();
   const code=host.locator('.room-code');await expect(code).toHaveText(/^[A-F0-9]{6}$/,{timeout:30000});
+  await host.keyboard.press('Escape');
   const canvas=host.getByTestId('party-scene');
   await expect(canvas).toHaveAttribute('data-scene-state','ready',{timeout:30000});
   await expect(host.locator('.party-member[data-model-state="ready"]')).toHaveCount(1);
@@ -108,7 +111,7 @@ test('both players design a commander and see each other in the lobby',async({br
   await expect(canvas).toHaveAttribute('data-view','party');
   const figures='.party-member[data-custom="true"][data-model-state="ready"]';
   await expect(host.locator(figures)).toHaveCount(1);
-  await guest.goto('/');await guest.getByTestId('join-game').click();await guest.getByTestId('join-room-code').fill(await code.innerText());
+  await guest.goto('/');await guest.getByTestId('join-game').click();await guest.getByTestId(`join-room-${await code.innerText()}`).click();
   await guest.emulateMedia({reducedMotion:'reduce'});
   await guest.getByTestId('edit-player-leader').click();await guest.getByTestId('customize-commander').click();
   await expect(guest.getByTestId('apply-appearance')).toBeEnabled({timeout:30000});

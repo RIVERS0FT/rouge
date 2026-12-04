@@ -4,6 +4,7 @@ import {test,expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {savedCampaigns} from './save-records.ts';
+import {openArchives} from './lobby.ts';
 const atlas=JSON.parse(readFileSync('src/generated/gameplay-map.json','utf8'));
 const regionForSource=(code:string)=>atlas.provinces.find((p:{sourceAtoms:string[]})=>p.sourceAtoms.includes(code));
 test('ownership border hierarchy, UK detail, map orders and persisted route',async({page})=>{
@@ -37,7 +38,7 @@ test('ownership border hierarchy, UK detail, map orders and persisted route',asy
  const state=(await savedCampaigns(page,plan.savePrefix)).find(save=>save.name==='Remote order')!.state;
  const routes=state.armies.filter(army=>army.owner===0);
  expect(routes.length).toBeGreaterThan(0);expect(routes.every((army:any)=>army.to===plan.target&&army.formation.route.points.length>=2)).toBe(true);
- await page.reload();await page.getByTestId('open-saves').click();await page.locator('.save-card').filter({hasText:'Remote order'}).getByRole('button',{name:'载入',exact:true}).click();
+ await page.reload();await openArchives(page);await page.locator('.save-card').filter({hasText:'Remote order'}).getByRole('button',{name:'载入',exact:true}).click();
  await expect(page.getByTestId('open-settings')).toBeVisible();expect(errors).toEqual([]);
 });
 
@@ -45,7 +46,7 @@ test('valid 600-battalion garrison save loads without allocating or rendering id
  test.setTimeout(180000);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  const fixture=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-capacity-fixture.mjs'],{encoding:'utf8',maxBuffer:16*1024*1024}));
  await page.addInitScript(({key,value})=>localStorage.setItem(key,value),fixture);
- await page.goto('/');await page.getByTestId('open-saves').click();
+ await page.goto('/');await openArchives(page);
  await page.locator('.save-card').filter({hasText:'Capacity regression fixture'}).getByRole('button',{name:'载入',exact:true}).click();
  await expect(page.getByTestId('army-total')).toHaveText('600');await page.getByTestId('toggle-pause').click();
  await page.locator('.world canvas').focus();await page.keyboard.press('End');await expect(page.locator('.world canvas')).toHaveAttribute('data-settled','true',{timeout:20000});

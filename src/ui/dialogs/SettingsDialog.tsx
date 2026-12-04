@@ -2,10 +2,11 @@ import {GameVersion} from '../GameVersion.ts';
 import {Icon} from '../icons.tsx';
 import {t, type Language} from '../i18n.ts';
 
-/** The pause-menu page of settings: language, archives entry, then leave and resume.
- * A solo campaign is paused while it is open; a LAN match keeps running. */
+/** The pause-menu page of settings: language, the save entry (in a campaign), then leave and resume.
+ * A solo campaign is paused while it is open; a LAN match keeps running. Outside a campaign the
+ * archives are chosen in the lobby instead. */
 export function SettingsGeneral({language, inGame, solo, onLanguage, onSaves, onResume, onLeave}: {
- language: Language; inGame: boolean; solo: boolean; onLanguage: (language: Language) => void; onSaves: () => void; onResume: () => void; onLeave: () => void;
+ language: Language; inGame: boolean; solo: boolean; onLanguage: (language: Language) => void; onSaves?: () => void; onResume: () => void; onLeave: () => void;
 }) {
  const text = (key: string) => t(language, key), savesDisabled = inGame && !solo;
  return <>
@@ -19,11 +20,11 @@ export function SettingsGeneral({language, inGame, solo, onLanguage, onSaves, on
     <button type="button" aria-label="English" aria-pressed={language === 'en'} onClick={() => onLanguage('en')}>English</button>
    </div>
   </section>
-  <button type="button" className="settings-save" data-testid="settings-save" onClick={onSaves} disabled={savesDisabled}>
+  {inGame && onSaves && <button type="button" className="settings-save" data-testid="settings-save" onClick={onSaves} disabled={savesDisabled}>
    <span className="settings-medallion" aria-hidden="true"><Icon name="archive" size={20}/></span>
-   <div><strong>{text(inGame ? 'save' : 'saves')}</strong>{savesDisabled && <small>{text('settingsLanSaveUnavailable')}</small>}</div>
+   <div><strong>{text('save')}</strong>{savesDisabled && <small>{text('settingsLanSaveUnavailable')}</small>}</div>
    <Icon name="forward" size={18}/>
-  </button>
+  </button>}
   <div className="settings-footer">
    {inGame && <button type="button" className="secondary settings-leave" onClick={onLeave}><Icon name="back" size={16}/>{text('returnMenu')}</button>}
    <button type="button" className="primary settings-resume" data-testid="settings-resume" onClick={onResume}>{text(inGame ? 'returnGame' : 'returnMenu')}<Icon name="forward" size={18}/></button>

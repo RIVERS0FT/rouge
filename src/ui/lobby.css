@@ -35,6 +35,10 @@
 .party-name .player-flag {width:1.45em; height:.97em; flex:none; outline:1px solid #f0d5a96b}
 .party-role {justify-content:center; gap:5px; margin-top:.2em; color:#edd9b6; font-size:clamp(11px,1vw,17px)}
 .party-role small {font:inherit}
+/* The host's way to remove a guest sits in the guest's nameplate, over the stage. */
+.party-kick {pointer-events:auto; display:inline-flex; align-items:center; gap:.2em; margin-left:.35em; padding:0 .5em; min-height:24px; border:1px solid #c9a77066; border-radius:2px;
+ background:#1b1005b8; color:#f0d9b0; font-size:.85em; letter-spacing:.04em}
+.party-kick:hover:not(:disabled),.party-kick:focus-visible {border-color:#e5c08cb0; color:#ffe2a5}
 .party-offline {color:#ffc59d}
 /* The open place in the tableau, drawn as an empty nameplate where the next officer would stand. */
 .party-invite {position:absolute; top:86%; left:71%; width:20%; transform:translateX(-50%); display:grid; justify-items:center; padding:3px 6px 5px;
@@ -60,6 +64,9 @@
 .party-dialog .party-share,.party-dialog .party-language {display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:15px}
 .party-share input {width:9em; font:600 22px var(--serif); letter-spacing:.16em; text-align:center}
 .party-dialog .party-ai {margin-block:18px}
+.party-invite-note {margin:0 0 15px; line-height:1.65; color:#efddc4}
+.party-invite-note[data-state="checking"] {color:#c9bfae}
+.party-dialog .party-steam-invite {margin-bottom:15px}
 .party-room[data-editing=true] :is(.party-header,.party-footer,.party-stage){visibility:hidden}
 .party-canvas[data-view=moving]~.party-stage .party-member{visibility:hidden}
 .commander-workshop{box-sizing:border-box;position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;
@@ -138,9 +145,10 @@
  .party-member[data-position="solo"] {width:76%}
  .party-nameplate {min-width:45%}
  .party-pages {top:5px}
- /* The three secondary actions share a row; the room count and starting share the next. */
+ /* The secondary actions share a row; the room's human count and starting share the next, or starting takes it alone. */
  .party-footer {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.7fr); gap:4px 10px; padding:4px 12px max(8px,env(safe-area-inset-bottom)); min-height:0}
- .party-actions {grid-column:1/-1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; border-bottom:1px solid #dfba7a2e}
+ .party-actions {grid-column:1/-1; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:4px; border-bottom:1px solid #dfba7a2e}
+ .party-actions + :is(.party-launch,.party-wait) {grid-column:1/-1}
  .party-actions button {flex-direction:column; justify-content:center; gap:3px; min-height:54px; font-size:12px; line-height:1.2; white-space:normal; text-align:center}
  .party-ready {margin:0; align-self:center; line-height:1.3}
  .party-launch,.party-wait {justify-content:center; min-width:0}

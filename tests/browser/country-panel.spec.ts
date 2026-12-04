@@ -1,11 +1,12 @@
 import {test,expect} from './static-host.ts';
+import {openSoloSetup} from './lobby.ts';
 
 for(const mode of ['desktop','phone'] as const)test(`country details window: entry points, strength comparison and map location on ${mode}`,async({page})=>{
  test.setTimeout(180000);
  if(mode==='phone')await page.setViewportSize({width:390,height:844});
  await page.goto('/');
  await page.getByRole('button',{name:'English',exact:true}).click();
- await page.getByTestId('single-player').click();
+ await openSoloSetup(page);
  await page.getByTestId('setup-ai-count').fill('1');
  await page.getByTestId('begin-campaign').click();
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});

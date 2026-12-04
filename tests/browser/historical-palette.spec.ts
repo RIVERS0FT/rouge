@@ -1,13 +1,14 @@
 import {openMapSearch} from './map-search.ts';
 import {test,expect} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
+import {openArchives} from './lobby.ts';
 for(const touch of [false,true])test.describe(touch?'touch palette':'desktop palette',()=>{
  test.use({hasTouch:touch,isMobile:touch,viewport:touch?{width:390,height:844}:{width:1440,height:960}});
  test('muted owner colors, neutral fill and original flag remain identifiable',async({page})=>{
   test.setTimeout(180000);
   const fixture=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-palette-fixture.mjs'],{encoding:'utf8',maxBuffer:16*1024*1024}));
   await page.addInitScript(({key,value})=>{localStorage.setItem(key,value);localStorage.setItem('rouge.language','en');},fixture);
-  await page.goto('/');await page.getByTestId('open-saves').click();
+  await page.goto('/');await openArchives(page);
   await page.locator('.save-card').filter({hasText:'Historical palette fixture'}).getByRole('button',{name:'Load',exact:true}).click();
   await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:30000});
   const canvas=page.locator('.world canvas');await expect(canvas).toHaveAttribute('data-input-context','game');

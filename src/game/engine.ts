@@ -16,6 +16,9 @@ import {regionProductionRate,applyGroupingCommand,reconcileGrouping,capacityFor}
 import {STARTING_FUNDS,MAX_FUNDS,armyUpkeep,captureReward,recoveryDuration,constructionCost,isConstructionKind,recoveryMultiplier,fundsIncomeRate,constructionProductionMultiplier,captureSpeedMultiplier,maxConstructionLevel,plunderMultiplier,salvageValue,treasuryInterest} from './construction.ts';
 import {talentContext,combatLanes,tradeBonus,academyExperience,bastionAttrition,encircledBy,PULSE_TICKS,SAPPER_INTERVAL_TICKS,type TalentContext,type CombatLanes} from './talentEffects.ts';
 import {runAiTurn} from './ai.ts';
+import {cityFireLikely,cityVolley} from './cityDefense.ts';
+/** More than any battalion moves or is pushed in one tick: a volley needs targets this close to a town's range. */
+const CITY_FIRE_MARGIN=2;
 import {settleArmies} from './armies.ts';
 import {armyMembers, orderMember, planDeployment, redirectFormation, updateFormations} from './armyMovement.ts';
 import {CombatLog,settleBattles} from './battles.ts';
@@ -415,11 +418,12 @@ export class Engine{
     if(this.parallelBusy)throw Error('A simulation step is already running');this.parallelBusy=true;
     try{for(let i=0;i<count;i++){
       if(this.state.winner!==null)return;const frame=this.prepareTick();
-      // A fortress can kill a unit after movement, before collision and capture.
-      // The combined worker kernel solves both using combat damage alone.
-      const state=this.state;
-      const fortressPulse=state.tick%PULSE_TICKS===0&&state.provinces.some(p=>p.construction?.kind==='fortress'&&state.players[p.owner]?.talents.includes('bastionGuns'));
-      if(frame.active.length<PARALLEL_MIN_UNITS||fortressPulse){this.physicsDirty.all=true;this.updatePrepared(frame);continue;}
+      // On the daily pulse a town's volley or a fortress can kill a unit after movement, before
+      // collision and capture. The combined worker kernel solves both using combat damage alone.
+      const state=this.state,pulse=state.tick%PULSE_TICKS===0;
+      const fortressPulse=pulse&&state.provinces.some(p=>p.construction?.kind==='fortress'&&state.players[p.owner]?.talents.includes('bastionGuns'));
+      const cityPulse=pulse&&cityFireLikely(state,CITY_FIRE_MARGIN);
+      if(frame.active.length<PARALLEL_MIN_UNITS||fortressPulse||cityPulse){this.physicsDirty.all=true;this.updatePrepared(frame);continue;}
       let result;
       try{this.awaitingPhysics=true;result=await run(frame.active,frame.unitStats,this.state,this.physicsDirty,frame.lanes);}
       catch{this.awaitingPhysics=false;this.physicsDirty.all=true;this.updatePrepared(frame);continue;}
@@ -433,16 +437,19 @@ export class Engine{
     // Talent state is fixed at the start of the tick for every rule below.
     const context=talentContext(s),pulse=s.tick%PULSE_TICKS===0,attrition=pulse&&context.profiles.some(p=>p.bastionGuns),combat=new CombatLog();
     // Apply accumulated damage simultaneously, so entity iteration order cannot prevent retaliation.
-    // Bastion attrition joins the daily pass: enemies inside a holder's fortress region lose health.
-    const unitCounts=new Uint32Array(s.players.length);
+    // Town volleys and bastion attrition join the daily pass: the towns fire on hostile troops in range
+    // (cityDefense.ts), and enemies inside a holder's fortress region lose health.
+    const unitCounts=new Uint32Array(s.players.length),volley=pulse?cityVolley(s,context):undefined;
     for(const u of s.units){
-      const hit=damage.get(u.id);let amount=hit?hit.amount:0,killer=hit?hit.attacker:-1;
+      const hit=damage.get(u.id),shot=volley?.get(u.id);let amount=hit?hit.amount:0,killer=hit?hit.attacker:-1;
+      if(shot){amount+=shot.amount;if(!hit)killer=shot.attacker;this.physicsDirty.units.add(u);}
       if(attrition&&!u.transport?.embarked){
         const region=s.provinces[u.province],holder=region?region.owner:-1;
         if(holder>=0&&holder!==u.owner&&context.profiles[holder].bastionGuns&&region.construction?.kind==='fortress'){amount+=bastionAttrition(region)*stats(s.players[u.owner],u.kind).hp;if(!hit)killer=holder;this.physicsDirty.units.add(u);}
       }
       if(amount){u.hp-=amount;if(u.hp<=0)this.unitKilled(u,killer);}
       if(hit)combat.note(u.province,u.owner,hit.attacker,u.hp<=0);
+      if(shot)combat.note(u.province,u.owner,shot.attacker,u.hp<=0&&!hit);
       if(u.hp>0&&u.owner>=0)unitCounts[u.owner]++;
     }
     s.units=s.units.filter(u=>u.hp>0);settleBattles(s,combat);

@@ -6,12 +6,12 @@ import type { Kind, Leader, Upgrade, Player } from './types.ts';
 export const DT=0.05;
 export const VERSION=pkg.version;
 // Bump the LAN protocol identity when shared simulation rules, commands, or state shape change.
-export const RULES_ID='admin1-locked-game-regions-v47';
+export const RULES_ID='admin1-locked-game-regions-v48';
 /** What LAN peers compare: the rules identity plus a fingerprint of every number in
  * balance.ts, so a retune alone already keeps mismatched builds out of the same room. */
 export const LAN_RULES_ID=`${RULES_ID}+balance-${BALANCE_ID}`;
-export const STATE_VERSION=30;
-export const MAP_ID='earth-natural-earth-admin1-511-regions-v28' as const;
+export const STATE_VERSION=31;
+export const MAP_ID='earth-natural-earth-admin1-511-regions-v29' as const;
 // Base training slots in one town.
 export const PROVINCE_CAP=BALANCE.regions.slots;
 export const KINDS:Kind[]=['infantry','cavalry','artillery','engineer','skirmisher','grenadier','heavyCavalry','horseArtillery'];
@@ -93,6 +93,11 @@ export const TALENTS:readonly Talent[]=[
   talent('academy',['barracks'],['xp']),
   talent('conscription',['barracks'],['garrison']),
   talent('industrialBase',['building','funds'],['fortress','market','barracks','building'],{minLevel:T.industrialBase.minLevel}),
+  // City defence: the towns' own fire and walls (cityDefense.ts).
+  talent('cityGuns',['garrison'],['kill']),
+  talent('gunCrews',['garrison'],['kill']),
+  talent('stoutWalls',['territory'],['hp','kill']),
+  talent('fortressBatteries',['fortress'],['kill']),
   // Signature talents: one unit kind each.
   talent('shieldWall',['training'],['garrison','death'],{kinds:['infantry'],tradeoff:true,unit:[{stat:'hp',factor:T.shieldWall.hp}]}),
   talent('pensions',['death'],['funds'],{kinds:['infantry']}),

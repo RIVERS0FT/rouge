@@ -1,7 +1,10 @@
 import {test,expect} from './static-host.ts';
+import {openSoloSetup,redeployIn} from './lobby.ts';
 test('nine attributes are visible in setup tooltips and live upgrades in both languages',async({page})=>{
+ // Two deployments and a campaign start, after a pass through the 3D lobby.
+ test.setTimeout(150000);
  await page.goto('/');
- await page.getByTestId('single-player').click();
+ await openSoloSetup(page);
  const infantry=page.getByTestId('choose-unit-infantry');
  await expect(infantry.locator('.unit-attribute')).toHaveCount(0);
  await infantry.focus();
@@ -16,8 +19,7 @@ test('nine attributes are visible in setup tooltips and live upgrades in both la
  await page.keyboard.press('Escape');
  await expect(page.getByRole('tooltip')).toHaveCount(0);
  await page.keyboard.press('Escape');
- await page.getByRole('button',{name:'English',exact:true}).click();
- await page.getByTestId('single-player').click();
+ await redeployIn(page,'English');
  const artillery=page.getByTestId('choose-unit-artillery');
  await expect(artillery.locator('.unit-attribute')).toHaveCount(0);
  await artillery.hover();

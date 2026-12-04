@@ -1,21 +1,23 @@
 import {waitForRuntime} from './readiness.ts';
 import {test,expect} from '@playwright/test';
 
-test('creating a room can be retried from the same menu after a rejected request',async({page})=>{
+test('an invitation can be retried from the lobby after a rejected room request',async({page})=>{
   let attempts=0;
   await page.route('**/api/rooms',async route=>{
+    if(route.request().method()!=='POST')return route.continue();
     attempts++;
     if(attempts===1)await route.fulfill({status:503,json:{error:'serverFull'}});
     else await route.continue();
   });
   await page.goto('/');
-  const create=page.getByRole('button',{name:'创建游戏',exact:true});
-  await create.click();
-  await expect(page.locator('.toast')).toContainText('服务器房间已满',{timeout:30000});
-  await expect(create).toBeEnabled();await expect(page.getByRole('dialog')).toHaveCount(0);
-  await create.click();
+  // Create game opens the lobby on this device; only inviting asks the server for a room.
+  await page.getByRole('button',{name:'创建游戏',exact:true}).click();
+  await expect(page.getByTestId('lobby')).toHaveAttribute('data-local','true');expect(attempts).toBe(0);
+  await page.getByTestId('lobby-invite').click();
+  await expect(page.getByTestId('invite-notice')).toContainText('服务器房间已满',{timeout:30000});
+  await page.getByTestId('invite-retry').click();
   await expect(page.locator('.room-code')).toHaveText(/^[A-F0-9]{6}$/);
-  await expect(page.locator('.toast')).toHaveCount(0);
+  await expect(page.getByTestId('invite-room-code')).toHaveValue(await page.locator('.room-code').innerText());
   expect(attempts).toBe(2);
 });
 
@@ -33,14 +35,17 @@ test('two humans in isolated browser sessions join LAN, issue independent upgrad
       await page.goto('/');
       await page.getByRole('button',{name:'English',exact:true}).click();
     }
-    await expect(host.locator('.menu-actions>button')).toHaveText([/Create game/,/Join game/,/Campaign archives/,/Settings/,/Exit game/]);
+    await expect(host.locator('.menu-actions>button')).toHaveText([/Create game/,/Join game/,/Settings/,/Exit game/]);
+    await host.getByRole('button',{name:'Create game',exact:true}).click();
+    // Inviting opens the LAN room; the invitation shows its code.
     const [created]=await Promise.all([
       host.waitForResponse(r=>r.url().endsWith('/api/rooms')&&r.request().method()==='POST'),
-      host.getByRole('button',{name:'Create game',exact:true}).click(),
+      host.getByTestId('lobby-invite').click(),
     ]);
     expect(created.status(),await created.text()).toBe(201);
     await expect(host.locator('.room-code')).toHaveText(/^[A-F0-9]{6}$/);
-    await expect(host.getByRole('dialog')).toHaveCount(0);
+    await expect(host.getByTestId('invite-room-code')).toHaveValue(await host.locator('.room-code').innerText());
+    await host.keyboard.press('Escape');await expect(host.getByRole('dialog')).toHaveCount(0);
     const code=(await host.locator('.room-code').innerText()).trim();
     await host.getByTestId('room-settings').click();
     await host.getByTestId('room-deployment').click();
@@ -59,9 +64,12 @@ test('two humans in isolated browser sessions join LAN, issue independent upgrad
     await host.getByTestId('apply-lobby-ai').click();
     await expect(host.locator('.seat')).toHaveCount(5);
     await host.keyboard.press('Escape');
-    await expect(host.getByTestId('lobby-human-count')).toContainText('Humans online: 1');
-    await expect(host.getByRole('button',{name:/Start match/})).toBeDisabled();
-    await guest.getByPlaceholder('Room code').fill(code);
+    // Alone, the host could still start (on this device); there is no human count to wait for.
+    await expect(host.getByTestId('lobby-human-count')).toHaveCount(0);
+    await expect(host.getByRole('button',{name:/Start match/})).toBeEnabled();
+    // The guest picks the host's room from the list of open rooms.
+    await guest.getByTestId(`join-room-${code}`).click();
+    await expect(guest.getByTestId(`join-room-${code}`)).toContainText('Host');
     await guest.getByRole('button',{name:'Join room',exact:true}).click();
     await expect(host.locator('.party-stage')).toContainText('Guest');
     for(const page of [host,guest]){

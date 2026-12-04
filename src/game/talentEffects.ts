@@ -24,6 +24,8 @@ const PURSUIT_REDUCTION=T.pursuit.damageReduction,PURSUIT_BONUS=T.pursuit.damage
 const STORM_REDUCTION=T.stormTroops.damageReduction,ARMORED_REDUCTION=T.armoredSappers.damageReduction,BREACH_BONUS=T.breachDrills.damageBonus;
 const FLYING_REDUCTION=T.flyingBattery.damageReduction,CHARGE_BONUS=T.charge.damageBonus;
 const ASSAULT_BONUS=T.shockAssault.assaultBonus,GARRISON_PENALTY=T.shockAssault.garrisonPenalty,LOGISTICS_SPEED=T.logistics.speed;
+/** City defence: a garrison at home (neutral ones too) takes this much less damage; Stout Walls adds more. */
+export const CITY_DEFENSE=BALANCE.city.defense,STOUT_WALLS_DEFENSE=T.stoutWalls.defense;
 
 const kindOf=(id:string):Kind|undefined=>TALENTS.find(t=>t.id===id)?.kinds?.[0];
 const SIGNATURE_KIND={
@@ -43,6 +45,7 @@ export interface TalentProfile{
  readonly encirclement:boolean;readonly siegeLines:boolean;readonly raid:boolean;readonly militia:boolean;readonly levy:boolean;
  readonly tradeRoutes:boolean;readonly academy:boolean;readonly sappers:boolean;readonly bastionGuns:boolean;
  readonly fieldMedicine:boolean;readonly supplyColumns:boolean;readonly treasury:boolean;
+ readonly cityGuns:boolean;readonly gunCrews:boolean;readonly stoutWalls:boolean;readonly fortressBatteries:boolean;
  readonly trainingFactor:number;readonly capacityFactor:number;readonly capacityBonus:number;readonly barracksCapacity:boolean;
 }
 const profiles=new WeakMap<Pick<Player,'talents'>,TalentProfile>();
@@ -62,6 +65,7 @@ export function talentProfile(player:Pick<Player,'talents'>):TalentProfile{
   encirclement:has('encirclement'),siegeLines:has('siegeLines'),raid:has('lightSaddles'),militia:has('militia'),levy:has('levy'),
   tradeRoutes:has('tradeRoutes'),academy:has('academy'),sappers:has('sappers'),bastionGuns:has('bastionGuns'),
   fieldMedicine:has('fieldMedicine'),supplyColumns:has('supplyColumns'),treasury:has('treasury'),
+  cityGuns:has('cityGuns'),gunCrews:has('gunCrews'),stoutWalls:has('stoutWalls'),fortressBatteries:has('fortressBatteries'),
   trainingFactor,capacityFactor:has('grandGarrison')?T.grandGarrison.capacity:1,capacityBonus:has('shieldWall')?T.shieldWall.capacity:0,barracksCapacity:has('conscription')};
  profiles.set(player,profile);return profile;
 }
@@ -112,7 +116,6 @@ export function combatLanes(units:readonly Unit[],state:GameState,statsFor:(owne
  if(lanes.mode.length<n){const size=Math.max(n,lanes.mode.length*2,64);lanes={mode:new Float64Array(size),taken:new Float64Array(size),dealt:new Float64Array(size),speed:new Float64Array(size)};}
  const {mode,taken,dealt,speed}=lanes;mode.fill(0,0,n);taken.fill(0,0,n);dealt.fill(0,0,n);speed.fill(NaN,0,n);
  const encircled=context.encirclers.size>0;
- if(!context.anyCombat&&!encircled)return lanes;
  const regions=MAP.length,provinces=state.provinces;
  if(context.anyMassed){
   if(massedCounts.length<(state.players.length)*regions)massedCounts=new Uint32Array(state.players.length*regions);
@@ -121,9 +124,13 @@ export function combatLanes(units:readonly Unit[],state:GameState,statsFor:(owne
  for(let i=0;i<n;i++){
   const u=units[i],province=u.province,region=provinces[province],regionOwner=region?region.owner:-1;
   let reduction=0,bonus=0;
+  // City defence: a garrison at home, with the garrison predicate of capacity.ts.
+  const home=u.owner===regionOwner&&u.target===null&&!u.armyStatus&&!u.travel&&!u.transport?.embarked;
+  if(home)reduction+=CITY_DEFENSE;
   if(encircled&&u.owner===regionOwner&&context.encirclers.has(province))reduction-=ENCIRCLED_DAMAGE;
   if(u.owner>=0){
    const profile=context.profiles[u.owner];
+   if(home&&profile.stoutWalls)reduction+=STOUT_WALLS_DEFENSE;
    if(profile.combat){
     const kind=u.kind,own=regionOwner===u.owner,marching=u.target!==null,embarked=Boolean(u.transport?.embarked);
     const assault=marching&&provinces[u.target!].owner!==u.owner,capturing=marching&&u.target===province&&!own;

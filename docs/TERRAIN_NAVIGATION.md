@@ -1,5 +1,7 @@
 # Terrain-only shared flow navigation
 
+**职责**　维护从当前位置到目的地的路线选择、海岸换乘和编队受阻后的让行与重规划。兵团局部挤让见 [兵团碰撞](UNIT_COLLISION.md)，画面插值见 [部队显示与插值](UNIT_MOVEMENT.md)。
+
 ## Physical navigation, not administrative routes
 
 `build-terrain-navigation.py` first dissolves **all** Natural Earth administrative polygons into continuous land. It clips to the game viewport, retains islands/lake holes, and triangulates land and water with constrained Delaunay triangles. Shared triangle edges form the navigation links. No province ID, management group or flag survives in this atlas.
@@ -26,6 +28,4 @@ The save validator checks route geometry, destination and terrain revision, alon
 
 The source atlas is generated offline with Python/Shapely 2.1+, not rebuilt in a browser or in routine CI. `data/terrain-navigation.json.gz` is unpacked by `prepare:map`. Binary base64 arrays avoid TypeScript inferring hundreds of thousands of nested literal arrays. The current atlas has about 308k physical triangles. Runtime coordinates, links, centers and spatial index use packed arrays; at most four destination/profile fields are cached (~15MB of field arrays at this triangle count).
 
-Vite emits the terrain and administrative JSON as two content-hashed assets instead of embedding them in both JavaScript bundles. After the minimal start menu paints, the game graph starts both downloads concurrently. The main thread and ES module simulation worker use the same URLs and `force-cache` to reuse those downloads; development revalidates regenerated data. Top-level await keeps each graph from using incomplete data, and HTTP/network/JSON failures reject startup so the menu can offer a reload. This shares download bytes, not parsed objects or navigation indexes across threads. Node tests and the LAN server continue reading local JSON without HTTP.
-
-Local checks: Channel route planning roughly 0.5 seconds cold in the execution environment; Hubei→Hunan legal direct segment roughly 1ms. These are not mobile-device or frame-rate guarantees. All line segments must remain on their declared land/water surface and save/reload must reproduce movement. Browser/mobile runtime still requires CI/device verification.
+Runtime delivery and caching are described in [首屏与共享资源](STARTUP.md). Every saved segment must stay on its declared surface and restore the same movement after reload.

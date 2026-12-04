@@ -1,45 +1,38 @@
-# Open game setup and physical map capacity
+# 开局与国家身份
 
-> 历史实现/数据记录。当前锁定游戏地块、存档与出生规则见 [GAMEPLAY_REGIONS.md](GAMEPLAY_REGIONS.md)，实际形状指标见 [GAMEPLAY_REGIONS_AUDIT.md](GAMEPLAY_REGIONS_AUDIT.md)。
+**职责**　维护大厅、邀请与加入房间，真人与 AI 席位、出生地分配、初始驻军，以及姓名、领袖和旗帜的选择。开局后的决策见 [电脑国家决策](AI.md)，名称的地图排版见 [国家名称排版](COUNTRY_TYPOGRAPHY.md)。
 
-## Rules and UI
+## 席位与出生地
 
-- No configured four-faction or four-human ceiling remains. Solo AI is an integer input with its current range inside the input; LAN host setup and lobby also use numeric inputs.
-- A LAN game needs at least two currently connected human players. AI and retained offline seats do not satisfy this threshold. Seats survive stream disconnection for reconnect; open/close broadcasts update the lobby and the authoritative start check counts active authenticated streams. Replacing a stream cannot double-count a seat or let a stale close remove the replacement.
-- Every faction starts with two complete initial management groups, ten units, 120 gold, total capacity 24 and production 2. The eligible groups retain the previous size/land-footprint rules. Their representative provinces have bidirectional land corridors and routes outside the starting pair.
-- `scripts/build-spawn-sites.mjs` builds the eligible undirected group graph and runs maximum-cardinality blossom matching. The current map has 1,333 legal group links and 293 disjoint two-group starts. These are physical placements, not an arbitrary replacement player limit. At a crowded start an expansion exit may be enemy-owned.
-- Seeded allocation picks a first site and then distant sites from that disjoint pool. Every advertised count works for every seed; choosing more players preserves the smaller game's initial prefix. Existing saved campaigns keep their positions.
-- The startup title/menu are right-anchored, shading is reversed, and home settings work without an active game. Mobile keeps the same composition with local scrolling.
+单人和局域网共用出生地池。每个真人或 AI 占用一个有双向陆路出口的行政地块。种子决定第一个出生地，后续席位依次挑选离已选出生地最远的候选，距离计算考虑地图东西循环。席位上限来自可用出生地数量。房主配置的 AI 也占用席位，联机开战至少需要两名在线真人。见[出生地分配](../src/game/spawns.ts)与[联机大厅](../server/lan.ts)。
 
-## Safety and scaling
+新战役按所选兵种在出生地放置驻军，其他可玩地块放置中立步兵。放置位置须满足占地约束。开局数量由 [BALANCE.start](../src/game/balance.ts) 指定。中立驻军不自行训练补员。
 
-AI count is a safe integer validated at local setup, AI creation, game creation, and each authoritative room mutation. Maximum saves derive from the same available spawn resources. Existing local save version 5 stays compatible. LAN rules identity changes to reject mixed old/new clients.
+## 大厅与房间
 
-Sparse reservations avoid a players-by-map array each tick. Ownership, victory, and AI territory counts use one-pass indexes. AI turns are distributed across an 80-tick cycle; each AI still thinks once per cycle. Dynamic colors and actor IDs work beyond four, including simulation and replication regressions for actor 256. Ownership is a continuous proportional bar rather than hundreds of gap-separated columns.
+单人和联机不分模式。主菜单的「创建游戏」直接进入本机大厅，你是房主：在「战役设置」里调整电脑对手数量，在「战役部署」里改姓名、领袖、旗帜和开局兵种，也可以从「战役档案」载入存档，主菜单不再单独提供存档入口。大厅里没有其他玩家时，「开始对局」在本机运行战役，可以暂停、调速和存档，至少需要一个电脑对手。
 
-LAN retains same-origin checks, 8 KiB request-body byte limits, per-seat command rate limits, host-only configuration/start and mutation-time race checks. Slow SSE consumers disconnect instead of creating unlimited output queues and may reconnect with the same ticket. Hundreds of concurrent clients are not certified by the physical map capacity.
+点击「邀请玩家」后，大厅向游戏所在主机的局域网服务器申请房间，沿用大厅里的电脑数量和部署，成功后显示六位房间码。没有服务器时（GitHub Pages、单独运行的开发服务或桌面客户端）只提示原因并可重试，不影响直接开始。房间开好后，若还没有人加入，开始对局仍在本机运行并离开房间；有玩家加入后改为联机开战，需要至少两名在线真人，存档入口随之隐藏。
 
-## Verification
+开局前，房主可以把其他玩家移出房间：点该玩家铭牌上的「移出」，或在「战役设置」的玩家列表里点「移出」，确认后生效。被移出的玩家回到主菜单并看到提示，原来的座位凭证随即失效，也不能再加入这个房间；局域网按玩家的设备地址识别，Steam 按 Steam 账号识别。经本机代理连接的玩家（例如开发服务）共用一个地址，只会被移出，不会被拦住重进。座位按加入顺序排列，开局后座位就是国家编号：排在被移出者之后的玩家依次前移一位，客户端随之更新自己的座位。开局后不能再移出玩家。
 
-- All advertised 293 starts checked for whole-group non-overlap, equal resource budgets and bidirectional land exits.
-- Maximum matching compared against exhaustive brute-force matching on 450 small random graphs, including odd cycles.
-- Full 293-faction creation, save round trip and two simulation ticks passed with 3,653 initial units. This is a correctness smoke test, not a sustained load guarantee.
-- Real HTTP tests cover six humans, more than four total factions, AI reservations, private talent state, high actor IDs, reconnects, slow clients, request limits and race checks.
-- Browser regression coverage was added for right anchoring, settings without a game, number validation, dynamic ranges, and the two-online-human LAN threshold. Local Chromium could not launch in this execution environment (`socket() failed: Operation not permitted`), so these checks must run in the deployed-SHA CI and live acceptance workflow.
+「加入游戏」列出服务器上还能加入的房间：未开局、仍有空位、房主在线。列表显示房主、旗帜、人数和房间码，每 4 秒刷新；选中房间并确认姓名后加入。服务器不可用时列表说明原因。见[大厅](../src/ui/Lobby.tsx)、[房间列表](../src/ui/RoomList.tsx)与[联机服务器](../server/lan.ts)。
 
-## Performance observations
+### Steam 联机（Windows 客户端）
 
-The current map's capacity is a geometry/resource limit, not a claim that every browser or LAN host can run that many players smoothly. Measurements use Node 24.22.1 on cloud Linux x64 / AMD EPYC 9V74, with 9 available logical CPUs. The simulation runs on one JS thread. Each case used seed 42, one human and the remaining factions AI, and 160 ticks (eight simulated seconds). Numbers include initial AI navigation and are not a long-session stress certification. Rendering and hundreds of real network clients are not included.
+Windows 客户端用 Steam 联机，不需要局域网服务器，房间规则与局域网相同。游戏的房间请求都交给客户端主进程处理：
 
-| Factions | Units after sample | Create ms | Tick median ms | Tick p95 ms | Worst tick ms | Full frame bytes | Delta bytes | Process RSS MiB |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 8 | 168 | 99 | 1.68 | 2.21 | 38.58 | 696,316 | 51,177 | 708 |
-| 32 | 765 | 120 | 4.47 | 6.75 | 316.83 | 875,031 | 241,225 | 648 |
-| 128 | 2,476 | 294 | 14.65 | 20.03 | 362.43 | 1,501,604 | 912,902 | 680 |
-| 293 | 3,597 | 462 | 24.91 | 39.56 | 843.45 | 2,139,450 | 1,625,602 | 738 |
+- 主机在大厅点「邀请玩家」时，主进程在本机回环地址启动同一个房间服务器，建好房间后开一个公开的 Steam 大厅，写入房间码和地图、规则版本，并打开 Steam 好友邀请窗口。邀请面板里的「邀请 Steam 好友」可以再次打开它。
+- 「加入游戏」列出地图和规则都一致、尚未开局的公开 Steam 房间，房主名、国旗（仅预设旗）、人数和电脑数量来自大厅数据，每 3 秒随房间更新；开局后房间不再接受加入。
+- 好友接受邀请后，客户端进入该 Steam 大厅并打开「加入游戏」，选中这个房间；游戏没在运行时 Steam 会带着邀请启动它。战役进行中收到邀请只提示，不打断战役。
+- 客人对房间的请求经 Steam 点对点连接转到房主的房间服务器，房间事件流分块传回；房主只应答自己大厅里的成员，而且只开放加入、事件、开局和指令这些房间接口，不能替别人建房。座位令牌仍由房间服务器校验。
+- 离开房间或开始单人战役时离开 Steam 大厅。房主离开超过 60 秒、房间尚未开局时，Steam 大厅关闭。
+- 没有运行或登录 Steam 时，邀请和房间列表都提示先连接 Steam，单人战役不受影响。
 
-RSS includes loaded terrain/map data and previous test cases, so it is not incremental per-game memory. AI staggering removed the synchronized first-cycle burst (previously ~1.13 seconds at 32 factions and ~7.04 seconds at 293), but single route searches still cause noticeable stalls. A full-capacity game is therefore supported structurally, not recommended as a smooth default.
+Steam 应用 ID 暂用 Valve 的测试 ID 480（Spacewar）：好友看到你在玩 Spacewar，公开房间列表也可能被其他开发者的测试房间挤占。发布前改为游戏自己的 ID。见 [Steam 房间](../desktop/steam.cjs)、[消息通道](../desktop/tunnel.cjs)和[房间服务器打包](../scripts/build-desktop-server.mjs)。
 
-LAN snapshots share serialized views for clients with no private talent choices and retain per-viewer privacy when needed. Shared bases use object identity rather than only the tick, because commands can mutate the state more than once in a tick. Serialization reuse does not reduce bytes transmitted to each recipient; very large games remain bandwidth-heavy and slower connections may reconnect because of the retained output-buffer guard.
+## 外观与名称
 
-The actual server serializer was also measured with fake byte-counting stream writes in an idle all-human game (not sockets or clients): median shared broadcast times were 2.84 / 29.09 / 72.27 ms for 32 / 128 / 293 recipients, versus 22.28 / 255.33 / 1,053.73 ms for separately encoding the same idle state. Two viewers with pending private choices required exactly three encodes and measured 3.99 / 26.73 / 78.69 ms. At 293 idle humans each frame was 825,237 bytes: roughly 242 MB per full broadcast, so 10 Hz delivery to every recipient would require about 2.42 GB/s before overhead. This exposes a practical network limit, not a verified supported client count.
+部署时确定姓名、起始兵种、领袖外观和国旗。领袖与旗帜仅影响外观。浏览器保存领袖、旗帜和自定义外观偏好，已保存战役从自身状态恢复身份。房主和其他玩家都可以在大厅点击「自定义将领」，调整面颊、鼻部、年龄感、肤色，以及发型、胡须、帽饰和服装。切换半身或全身可以查看搭配，点击「使用此外观」后会同步到其他玩家的大厅和自己的战役头像。在战役部署中也可以点击领袖像进入编辑器。
+
+旗帜可从预设选择，也可编辑图形。AI 优先采用出生地的国旗，发生重复时寻找最近的可用旗帜，候选用尽后才重复。真人输入的姓名作为国名，AI 以出生地的双语地名生成国名，后续得失领土不触发改名。

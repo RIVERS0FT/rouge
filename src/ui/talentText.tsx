@@ -4,7 +4,7 @@ import {STRINGS, type Language} from './i18n.ts';
 
 /** Condition words shared by talent descriptions. Highlighting them (with a
  * definition) lets players see which cards connect, without the game naming builds. */
-const KEYWORDS = ['marching', 'assaulting', 'garrisoned', 'capturing', 'recovery', 'territory', 'encircled', 'secondary', 'resting', 'besieged'] as const;
+const KEYWORDS = ['marching', 'assaulting', 'garrisoned', 'capturing', 'recovery', 'territory', 'encircled', 'secondary', 'resting', 'besieged', 'city'] as const;
 const matchers = new Map<Language, {pattern: RegExp; tips: Map<string, string>}>();
 function matcher(language: Language) {
  let found = matchers.get(language);

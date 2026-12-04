@@ -9,8 +9,9 @@ import { Engine, createGame } from '../src/game/engine.ts';
 import { encodeFrame, type SnapshotBase, type StateFrame } from '../src/platform/replication.ts';
 import { validateSetup, MAP_ID, LAN_RULES_ID, VERSION } from '../src/game/content.ts';
 import type { Player, PlayerSetup } from '../src/game/types.ts';
-interface Seat {id:number;setup:PlayerSetup;token:string;requests:number;window:number}
-interface Room {code:string;aiCount:number;seats:Seat[];engine:Engine|null;streams:Map<number,ServerResponse>;touched:number}
+interface Seat {id:number;setup:PlayerSetup;token:string;requests:number;window:number;peer?:string}
+// Players the host removed: their tokens and who they were, so they cannot rejoin this room.
+interface Room {code:string;aiCount:number;seats:Seat[];engine:Engine|null;streams:Map<number,ServerResponse>;touched:number;kicked:{tokens:Set<string>;peers:Set<string>}}
 const MIME:Record<string,string>={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'};
 export function createLanServer(options:{dist?:string;maxRooms?:number}={}){
   const bases=new WeakMap<ServerResponse,SnapshotBase>();
@@ -18,6 +19,14 @@ export function createLanServer(options:{dist?:string;maxRooms?:number}={}){
   const connected=(r:Room,id:number)=>{const stream=r.streams.get(id);return !!stream&&!stream.destroyed&&!stream.writableEnded;};
   const onlineHumans=(r:Room)=>r.seats.filter(s=>!s.setup.ai&&connected(r,s.id)).length;
   const info=(r:Room)=>({code:r.code,host:0,started:Boolean(r.engine),aiCount:r.aiCount,capacity:getSpawnCapacity(),minPlayers:2,onlineHumans:onlineHumans(r),seats:r.seats.map(s=>({id:s.id,connected:connected(r,s.id),name:s.setup.name,leader:s.setup.leader,...(s.setup.appearance?{appearance:s.setup.appearance}:{}),...(s.setup.flag?{flag:s.setup.flag}:{}),loadout:s.setup.loadout}))});
+  // Who sent a request: the Windows client's Steam ID, which only its own main process sets (it then
+  // runs this server on loopback, see desktop/tunnel.cjs), or the player's LAN address. Requests through
+  // a local proxy, such as the development server, share one address and are not told apart.
+  const peerOf=(req:IncomingMessage)=>{
+    const address=req.socket.remoteAddress??'',steam=req.headers['x-rouge-peer'];
+    if(!/^(?:127\.|::1$|::ffff:127\.)/.test(address))return address||undefined;
+    return typeof steam==='string'&&/^\d{1,20}$/.test(steam)?`steam:${steam}`:undefined;
+  };
   function json(res:ServerResponse,status:number,data:unknown){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));}
   // Bound each slow client's queued bytes. Disconnect rather than drop a delta;
   // reconnect always starts with a fresh full snapshot and preserves its seat.
@@ -66,6 +75,12 @@ export function createLanServer(options:{dist?:string;maxRooms?:number}={}){
       if(url.pathname==='/api/health'){json(res,200,{ok:true,version:VERSION,map:MAP_ID,rules:LAN_RULES_ID});return;}
       if(url.pathname.startsWith('/api/rooms')&&req.headers['x-rouge-map']!==MAP_ID){json(res,409,{error:'incompatibleMap'});return;}
       if(url.pathname.startsWith('/api/rooms')&&req.headers['x-rouge-rules']!==LAN_RULES_ID){json(res,409,{error:'incompatibleRules'});return;}
+      if(req.method==='GET'&&url.pathname==='/api/rooms'){
+        // Join game lists the rooms a player can still enter: not started, with a free place, and
+        // with the host connected (a room whose host left or started alone is not offered).
+        const open=[...rooms.values()].filter(r=>!r.engine&&connected(r,0)&&r.seats.length+r.aiCount<getSpawnCapacity());
+        json(res,200,{rooms:open.map(r=>{const host=r.seats[0].setup;return{code:r.code,host:host.name,leader:host.leader,...(host.flag?{flag:host.flag}:{}),humans:r.seats.length,online:onlineHumans(r),aiCount:r.aiCount,capacity:getSpawnCapacity()};})});return;
+      }
       if(req.method==='POST'&&url.pathname==='/api/rooms'){
         if(rooms.size>=(options.maxRooms??16)){json(res,503,{error:'serverFull'});return;}
         const input=await body(req);if(!validateSetup(input?.setup)||input.setup.ai===true){json(res,400,{error:'invalidSetup'});return;}
@@ -73,29 +88,32 @@ export function createLanServer(options:{dist?:string;maxRooms?:number}={}){
         if(aiCount+1>getSpawnCapacity()){json(res,409,{error:'mapCapacity'});return;}
         if(rooms.size>=(options.maxRooms??16)){json(res,503,{error:'serverFull'});return;}
         let code:string;do{code=randomBytes(3).toString('hex').toUpperCase();}while(rooms.has(code));
-        const token=randomBytes(24).toString('hex'),room:Room={code,aiCount,seats:[{id:0,setup:{...input.setup,ai:false},token,requests:0,window:Date.now()}],engine:null,streams:new Map(),touched:Date.now()};rooms.set(code,room);
+        const token=randomBytes(24).toString('hex'),room:Room={code,aiCount,seats:[{id:0,setup:{...input.setup,ai:false},token,requests:0,window:Date.now()}],engine:null,streams:new Map(),touched:Date.now(),kicked:{tokens:new Set(),peers:new Set()}};rooms.set(code,room);
         json(res,201,{code,token,actor:0});return;
       }
-      const match=url.pathname.match(/^\/api\/rooms\/([A-F0-9]{6})\/(join|events|start|command|info|config|appearance)$/);
+      const match=url.pathname.match(/^\/api\/rooms\/([A-F0-9]{6})\/(join|events|start|command|info|config|appearance|kick)$/);
       if(match){
         const room=rooms.get(match[1]);if(!room){json(res,404,{error:'roomMissing'});return;}
         const action=match[2];room.touched=Date.now();
         if(action==='join'&&req.method==='POST'){
+          const peer=peerOf(req);if(peer&&room.kicked.peers.has(peer)){json(res,403,{error:'kicked'});return;}
           if(room.engine){json(res,409,{error:'roomClosed'});return;}
           if(room.seats.length+room.aiCount>=getSpawnCapacity()){json(res,409,{error:'mapCapacity'});return;}
           const input=await body(req);if(!validateSetup(input?.setup)||input.setup.ai===true){json(res,400,{error:'invalidSetup'});return;}
           // Body parsing yields to other joins/config/start: recheck at mutation time.
           if(room.engine){json(res,409,{error:'roomClosed'});return;}
           if(room.seats.length+room.aiCount>=getSpawnCapacity()){json(res,409,{error:'mapCapacity'});return;}
-          const token=randomBytes(24).toString('hex'),id=room.seats.length;room.seats.push({id,setup:{...input.setup,ai:false},token,requests:0,window:Date.now()});json(res,201,{code:room.code,token,actor:id});broadcast(room);return;
+          const token=randomBytes(24).toString('hex'),id=room.seats.length;room.seats.push({id,setup:{...input.setup,ai:false},token,requests:0,window:Date.now(),...(peer?{peer}:{})});json(res,201,{code:room.code,token,actor:id});broadcast(room);return;
         }
         const token=req.headers.authorization?.replace(/^Bearer /,''),seat=room.seats.find(s=>s.token===token);
-        if(!seat){json(res,401,{error:'unauthorized'});return;}
+        if(!seat){const kicked=room.kicked.tokens.has(token??'');json(res,kicked?403:401,{error:kicked?'kicked':'unauthorized'});return;}
         if(Date.now()-seat.window>1000){seat.window=Date.now();seat.requests=0;}if(++seat.requests>30){json(res,429,{error:'rateLimited'});return;}
         if(action==='info'&&req.method==='GET'){json(res,200,info(room));return;}
         if(action==='events'&&req.method==='GET'){
           // One active stream per authenticated seat; reconnect replaces the stale stream.
-          room.streams.get(seat.id)?.end();res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive','X-Accel-Buffering':'no'});res.flushHeaders();room.streams.set(seat.id,res);broadcast(room);snapshot(room,[[seat.id,res]]);
+          room.streams.get(seat.id)?.end();res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive','X-Accel-Buffering':'no'});res.flushHeaders();
+          // The seat comes first: a removed player earlier in the room may have moved this one up.
+          res.write(serialize({type:'seat',actor:seat.id}));room.streams.set(seat.id,res);broadcast(room);snapshot(room,[[seat.id,res]]);
           req.on('close',()=>{if(room.streams.get(seat.id)===res){room.streams.delete(seat.id);broadcast(room);}});return;
         }
         if(action==='appearance'&&req.method==='POST'){
@@ -117,6 +135,21 @@ export function createLanServer(options:{dist?:string;maxRooms?:number}={}){
             seat.setup={...input.setup,ai:false};
           }
           room.aiCount=aiCount;broadcast(room);json(res,200,info(room));return;
+        }
+        if(action==='kick'&&req.method==='POST'){
+          if(seat.id!==0){json(res,403,{error:'hostOnly'});return;}
+          if(room.engine){json(res,409,{error:'alreadyStarted'});return;}
+          const input=await body(req),target=input?.seat;
+          // Body parsing yields to joins, removals and starts: check again at mutation time.
+          if(room.engine){json(res,409,{error:'alreadyStarted'});return;}
+          if(!Number.isSafeInteger(target)||target<1||target>=room.seats.length){json(res,400,{error:'invalidSeat'});return;}
+          const [gone]=room.seats.splice(target,1),streams=new Map<number,ServerResponse>();
+          room.kicked.tokens.add(gone.token);if(gone.peer)room.kicked.peers.add(gone.peer);
+          const removed=room.streams.get(gone.id);if(removed){emitEncoded(removed,serialize({type:'kicked'}));removed.end();}
+          // Seats keep their order (a seat is its country once the match starts): those after the
+          // removed one move up, and each is told its new seat.
+          room.seats.forEach((s,index)=>{const stream=room.streams.get(s.id);s.id=index;if(stream){streams.set(index,stream);if(index>=target)emitEncoded(stream,serialize({type:'seat',actor:index}));}});
+          room.streams=streams;broadcast(room);json(res,200,info(room));return;
         }
         if(action==='start'&&req.method==='POST'){
           if(seat.id!==0){json(res,403,{error:'hostOnly'});return;}

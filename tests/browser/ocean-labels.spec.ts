@@ -1,5 +1,6 @@
 import {openMapSearch} from './map-search.ts';
 import {test,expect} from './static-host.ts';
+import {openSoloSetup} from './lobby.ts';
 
 test('ocean labels are italic in both languages while land labels stay upright',async({page})=>{
  test.setTimeout(180000);
@@ -28,7 +29,7 @@ test('ocean labels are italic in both languages while land labels stay upright',
  });
  await page.goto('/');
  await expect(page.locator('canvas[data-ready="true"]')).toBeVisible({timeout:30000});
- await page.getByTestId('single-player').click();await page.getByTestId('begin-campaign').click();
+ await openSoloSetup(page);await page.getByTestId('begin-campaign').click();
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:30000});
  const canvas=page.locator('.world canvas');await canvas.focus();await page.keyboard.press('Space');
  await expect(page.getByTestId('toggle-pause')).toHaveText('▶');

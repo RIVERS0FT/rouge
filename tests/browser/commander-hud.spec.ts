@@ -1,5 +1,6 @@
 import {openMapSearch} from './map-search.ts';
 import { test, expect, type Page } from './static-host.ts';
+import {openSoloSetup,openArchives} from './lobby.ts';
 
 async function assertLayout(page: Page) {
   const flag=await page.getByTestId('faction-identity').boundingBox();
@@ -74,7 +75,7 @@ for (const leader of ['warden','vanguard','steward'] as const) {
     await page.goto('/');await expect(page.locator('.world canvas')).toHaveAttribute('data-ready','true',{timeout:30000});
     await expect(page.getByTestId('commander-portrait')).toHaveCount(0);
     await expect(page.getByTestId('country-flag')).toHaveCount(0);
-    await page.getByTestId('single-player').click();await page.getByTestId('edit-player-leader').click();await page.getByTestId(`choose-leader-${leader}`).click();
+    await openSoloSetup(page);await page.getByTestId('edit-player-leader').click();await page.getByTestId(`choose-leader-${leader}`).click();
     await page.keyboard.press('Escape');
     const playerName=leader==='steward'?'Alexandra 王 Commander 88':`HUD ${leader}`;
     await page.getByTestId('commander-name').fill(playerName);await page.getByTestId('begin-campaign').click();
@@ -133,7 +134,7 @@ for (const leader of ['warden','vanguard','steward'] as const) {
     if(leader==='steward') {
       await page.getByTestId('open-settings').click();await page.getByTestId('settings-save').click();
       await page.getByPlaceholder('Save name').fill('HUD preserved');await page.getByTestId('create-save').click();
-      await page.reload();await page.getByTestId('open-saves').click();
+      await page.reload();await openArchives(page);
       await page.locator('.save-card').filter({hasText:'HUD preserved'}).getByRole('button',{name:'Load',exact:true}).click();
       await expect(page.getByTestId('commander-portrait')).toHaveAttribute('data-leader','steward');
       await expect(page.locator('.commander-player')).toHaveText(playerName);

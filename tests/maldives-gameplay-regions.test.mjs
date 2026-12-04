@@ -1,4 +1,4 @@
-import {isReviewedOceanBatch,finalRegionCount,finalPlayableCount} from './reviewed-ocean-fixtures.mjs';
+import {isReviewedOceanBatch,isRussianRepartition,finalRegionCount,finalPlayableCount} from './reviewed-ocean-fixtures.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -92,8 +92,8 @@ test('Maldives grouping changes no unrelated groups or original geometry',()=>{
  const unaffected=prior.filter(g=>!g.sourceIds.some(isMdv));
  const expected=repartitionSwissRegions(base,repartitionMaldives(base,prior,plan),swiss).filter(g=>!g.sourceIds.some(id=>isMdv(id)||id.startsWith('PHL-')||id.startsWith('THA-')||isSeaBatch(id)));
  assert.equal(prior.length-unaffected.length,21);
- assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(id=>isReviewedOceanBatch(id)||isMdv(id)||id.startsWith('PHL-')||id.startsWith('THA-')||isSeaBatch(id))),
-  expected.filter(g=>!g.sourceIds.some(isReviewedOceanBatch)).map(({id,sourceIds,legacyHint,reason,displayName,islandAttachments})=>({id,atomIds:sourceIds,legacyHint,reason,...(displayName?{displayName}:{}),...(islandAttachments?{islandAttachments}:{})})));
+ assert.deepEqual(atlas.gameplayGroups.filter(g=>!g.atomIds.some(id=>isReviewedOceanBatch(id)||isRussianRepartition(id)||isMdv(id)||id.startsWith('PHL-')||id.startsWith('THA-')||isSeaBatch(id))),
+  expected.filter(g=>!g.sourceIds.some(id=>isReviewedOceanBatch(id)||isRussianRepartition(id))).map(({id,sourceIds,legacyHint,reason,displayName,islandAttachments})=>({id,atomIds:sourceIds,legacyHint,reason,...(displayName?{displayName}:{}),...(islandAttachments?{islandAttachments}:{})})));
  assert.deepEqual(atlas.provinces.map(({code,sourceId,...p})=>p),base.provinces);
 });
 
@@ -109,10 +109,10 @@ test('Maldives grouping rejects duplicated or noneligible members and a wrong an
 test('map v28 and save v30 reject the previous map and LAN data without changing old slots',()=>{
  const players=[{name:'Human',leader:'warden',loadout:['infantry']},{name:'Friend',leader:'steward',loadout:['infantry']}];
  const current=createGame(players,42,'maldives-gameplay-regions');
- assert.equal(MAP_ID,'earth-natural-earth-admin1-511-regions-v28');
- assert.equal(STATE_VERSION,30);
- assert.equal(RULES_ID,'admin1-locked-game-regions-v47');
- assert.equal(SAVE_PREFIX,'rouge.save.natural-earth-admin1.regions.v30.');
+ assert.equal(MAP_ID,'earth-natural-earth-admin1-511-regions-v29');
+ assert.equal(STATE_VERSION,31);
+ assert.equal(RULES_ID,'admin1-locked-game-regions-v48');
+ assert.equal(SAVE_PREFIX,'rouge.save.natural-earth-admin1.regions.v31.');
  const currentSave=encodeSave(current,'Current campaign');
  assert.deepEqual(decodeSave(currentSave).state,current);
  const old={...current,version:27,map:'earth-natural-earth-admin1-511-regions-v26'};

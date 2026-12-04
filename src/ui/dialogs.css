@@ -106,17 +106,21 @@ strong.room-hero-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 .room-layout .room-panel .section-ribbon{margin:18px 0 12px}
 .seat-note{margin:0;padding:8px 12px;font-size:12px;text-align:center;color:var(--muted)}
 .seat-open{border:1px dashed #c6a46759;color:var(--brass-hi)}
-.setup-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0 0 18px;padding:4px;border-radius:2px;background:#0b0f0e;box-shadow:var(--well)}
-.setup-mode button{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;min-height:50px;padding:6px 14px;border-radius:2px;font-family:var(--serif);font-size:16px;font-weight:600;letter-spacing:.08em;color:var(--text-2)}
-.setup-mode button:hover:not(:disabled):not([aria-pressed="true"]){color:var(--parchment);background:#ffffff0a}
-.setup-mode button[aria-pressed="true"]{color:var(--brass-hi);background:linear-gradient(180deg,#2f3a35,#1e2622);box-shadow:inset 0 0 0 1px var(--brass),inset 0 1px 0 #ffffff1a,0 0 14px #efd79f26}
-/* Joining starts from the code the host shares, set like the room's own code plate. */
-.setup-join{display:grid;justify-items:center;gap:6px;margin:0 0 18px;padding:14px 16px 16px;background:#0b0f0e;box-shadow:var(--well)}
-.setup-join label{font-size:11px;letter-spacing:.2em;color:var(--muted)}
-.setup-join input{width:min(100%,320px);padding:8px 12px;text-align:center;text-indent:.3em;font-family:var(--serif);font-size:30px;font-weight:600;letter-spacing:.3em;color:var(--brass-hi);font-variant-numeric:tabular-nums}
-.setup-join input::placeholder{font-family:var(--sans);font-size:16px;font-weight:500;letter-spacing:.2em;color:var(--dim)}
-.setup-mode-mark{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;color:var(--brass);background:var(--medallion);box-shadow:0 0 0 1px var(--ink-0),0 0 0 2px var(--brass-lo);transition:box-shadow .16s,color .16s}
-.setup-mode button[aria-pressed="true"] .setup-mode-mark{color:#fff4d8;background:radial-gradient(circle at 50% 30%,#93743f 0%,#56431f 58%,#2a200d 100%);box-shadow:0 0 0 1px var(--ink-0),0 0 0 2px var(--brass),0 0 10px #efd79f40}
+/* Join game lists the open rooms like seats: flag, host, seats and the room code. The chosen room
+   takes the brass edge of the player's own seat; without a server a well explains why it is empty. */
+.room-list{display:grid;gap:8px}
+.room-rows{display:grid;gap:4px;max-height:34dvh;overflow:auto;overscroll-behavior:contain;padding:2px;scrollbar-width:thin;scrollbar-color:var(--brass-lo) transparent}
+.room-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:12px;min-height:52px;padding:6px 12px;text-align:left;font-size:13px;color:var(--text-2);background:linear-gradient(180deg,#1d2522,#151b18);box-shadow:inset 0 0 0 1px #c6a46726}
+.room-row:hover:not([aria-pressed="true"]){color:var(--parchment);background:linear-gradient(180deg,#232d29,#19201d)}
+.room-row[aria-pressed="true"]{color:var(--parchment);background:linear-gradient(180deg,#2f3a35,#1e2622);box-shadow:inset 0 0 0 1px var(--brass),0 0 12px #efd79f26}
+.room-row .player-flag{width:36px;height:24px}
+.room-row-host{display:grid;min-width:0}
+.room-row-host strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--parchment)}
+.room-row-host small{font-size:11.5px;color:var(--muted)}
+.room-row-seats{font-size:12px;white-space:nowrap}
+.room-row-code{font-family:var(--serif);font-size:15px;font-weight:600;letter-spacing:.16em;color:var(--brass-hi);font-variant-numeric:tabular-nums}
+.room-list-note{margin:0;padding:14px 16px;font-size:13px;line-height:1.6;text-align:center;color:var(--muted);background:#0b0f0e;box-shadow:var(--well)}
+.room-list-refresh{justify-self:end}
 .setup-modal .unit-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .unit-choice{min-width:0}
 .unit-choice .unit-card{position:relative;display:grid;place-items:center;width:100%;height:clamp(112px,11vw,134px);padding:26px 10px 6px;overflow:hidden;border-radius:2px;background:radial-gradient(ellipse at 50% 100%,#57684f4d,transparent 75%),linear-gradient(180deg,#1b2320,#121816);box-shadow:inset 0 0 0 1px #c6a46733,0 2px 8px #0007}

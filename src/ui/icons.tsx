@@ -9,7 +9,7 @@ export type IconName =
  | 'coin' | 'sabres' | 'territory' | 'rank' | 'crown' | 'laurel' | 'military' | 'globe'
  | 'scroll' | 'search' | 'gear' | 'hourglass' | 'focus' | 'hammer' | 'shield' | 'banner'
  | 'chevron' | 'region' | 'alert' | 'income' | 'march' | 'anchor' | 'close' | 'back' | 'forward' | 'archive' | 'lock'
- | 'plus' | 'minus' | 'copy' | 'exit';
+ | 'plus' | 'minus' | 'copy' | 'exit' | 'link' | 'tower';
 
 const PATHS: Record<IconName, JSX.Element> = {
  lock: <>
@@ -126,6 +126,14 @@ const PATHS: Record<IconName, JSX.Element> = {
  copy: <>
   <rect x="8.5" y="8.5" width="11" height="11" rx="1.5"/>
   <path d="M15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>
+ </>,
+ tower: <>
+  <path d="M5.5 20.5V9.5h2v-3h2v3h1.75v-3h1.5v3h1.75v-3h2v3h2v11Z"/>
+  <path d="M10 20.5v-3.5a2 2 0 0 1 4 0v3.5M9 12.5h1.5m3 0H15"/>
+ </>,
+ link: <>
+  <path d="M10.4 13.6a3.6 3.6 0 0 0 5.1 0l3.2-3.2a3.6 3.6 0 0 0-5.1-5.1l-1.3 1.3"/>
+  <path d="M13.6 10.4a3.6 3.6 0 0 0-5.1 0l-3.2 3.2a3.6 3.6 0 0 0 5.1 5.1l1.3-1.3"/>
  </>,
  archive: <>
   <path d="M4 5h16v4H4Z"/>

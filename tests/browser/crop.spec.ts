@@ -1,6 +1,7 @@
 import {openMapSearch} from './map-search.ts';
 import {test,expect} from './static-host.ts';
 import {readFileSync} from 'node:fs';
+import {openSoloSetup} from './lobby.ts';
 const atlas=JSON.parse(readFileSync('src/generated/gameplay-map.json','utf8'));
 test('state-region Miller atlas: geometry limits, sea exclusion, wrapping and polar anchor',async({page})=>{
   test.setTimeout(180000);
@@ -12,7 +13,7 @@ test('state-region Miller atlas: geometry limits, sea exclusion, wrapping and po
   const min=Number(await canvas.getAttribute('data-land-min-z')),max=Number(await canvas.getAttribute('data-land-max-z'));
   expect(min).toBeGreaterThanOrEqual(-923.4389955662654-1e-7);expect(max).toBeLessThanOrEqual(665.6235044337346+1e-7);
   await page.screenshot({path:'artifacts/cropped-miller-menu.png'});
-  await page.getByTestId('single-player').click();await page.getByTestId('begin-campaign').click();
+  await openSoloSetup(page);await page.getByTestId('begin-campaign').click();
   await expect(page.locator('.hud-top')).toBeVisible();
   // Freeze the war for deterministic atlas screenshots, not the renderer.
   await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});

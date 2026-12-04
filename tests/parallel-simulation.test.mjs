@@ -50,6 +50,21 @@ test('daily fortress damage settles before a dying unit participates in collisio
  assert.deepEqual(parallel.state,sync.state);
  assert.deepEqual(parallel.collision,sync.collision);
 });
+test('a town volley settles before a dying unit participates in collision or capture',async()=>{
+ const state=fixture(),region=state.provinces.find(p=>p.owner===0),center=MAP[region.id].center;
+ // A foreign battalion inside a garrisoned town's region is in range of its daily volley.
+ const attacker=state.units.find(u=>u.owner===1);
+ Object.assign(attacker,{x:center.x+8,z:center.z,province:region.id,target:null,hp:.01});
+ for(let i=0;i<300;i++)state.units.push({...attacker,id:state.nextId++});
+ const sync=new Engine(state),parallel=new Engine(state);
+ let called=false;
+ sync.step();
+ await parallel.stepParallel(async()=>{called=true;throw Error('Combined kernel ran before the town volley');});
+ assert.equal(called,false);
+ assert.equal(sync.state.units.some(u=>u.id===attacker.id),false);
+ assert.deepEqual(parallel.state,sync.state);
+ assert.deepEqual(parallel.collision,sync.collision);
+});
 class FakeWorker {
  terminated=false;onmessage;onerror;onmessageerror;
  constructor(fail=false){this.fail=fail;}

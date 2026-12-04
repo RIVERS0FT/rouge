@@ -1,5 +1,6 @@
 import {UNITS,stats,type UnitStats} from './content.ts';
-import {combatLanes,secondaryMultiplier,secondaryTargets,talentProfile} from './talentEffects.ts';
+import {combatLanes,secondaryMultiplier,secondaryTargets,talentContext,talentProfile} from './talentEffects.ts';
+import {cityGarrisons,regionCityGuns} from './cityDefense.ts';
 import type {Battle,GameState,Kind,Player,Unit} from './types.ts';
 
 /** Military strength estimates: the HUD shows them and AI countries plan with them (ai.ts);
@@ -60,6 +61,12 @@ export function battleStrengths(state:GameState,include:(battle:Battle)=>boolean
  for(let i=0;i<present.length;i++){
   const u=present[i],side=entries.get(u.province)!.sides.get(u.owner)!,st=statsFor(u.owner,u.kind);
   side.units++;side.health+=unitHealth(u.hp,st,lanes.taken[i]);side.damage+=unitDamage(st,lanes.mode[i],lanes.dealt[i]);
+ }
+ // A defended town fights for its owner's side: its daily volley adds to that side's damage.
+ const context=talentContext(state),garrisons=cityGarrisons(state);
+ for(const {battle,sides} of entries.values()){
+  const owner=state.provinces[battle.region]?.owner??-1,side=sides.get(owner),gun=side&&side.units>0?regionCityGuns(state,battle.region,context,garrisons[battle.region]):undefined;
+  if(side&&gun)side.damage+=gun.damage*gun.shots;
  }
  const result:BattleStrength[]=[];
  for(const {battle,sides} of entries.values()){

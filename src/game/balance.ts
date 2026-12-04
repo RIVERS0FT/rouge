@@ -123,6 +123,16 @@ export const BALANCE = {
     battleQuietDays: 2,
   },
 
+  /** 城防：每个地块的城镇（中立地块同样适用），详见 docs/GAME_DESIGN.md「城防」。 */
+  city: {
+    /** 城市射程，从城镇中心量起。要大于远程兵种围城时离城镇的距离（野战炮最远约 9）。 */
+    range: 15,
+    /** 有驻军时每天开火一次，每发的伤害（与部队攻击一样按目标防御和减伤折算）。 */
+    damage: 20,
+    /** 驻守在己方地块的部队受到的伤害降低多少（与天赋减伤叠加，受 combat.maxDamageReduction 限制）。 */
+    defense: 0.2,
+  },
+
   /** 电脑国家的决策，详见 docs/AI.md。
    * 战力按「一支未升级的新步兵 = 1」折算，已计入当前血量、升级、天赋，以及守方的要塞和防御天赋。 */
   ai: {
@@ -144,6 +154,8 @@ export const BALANCE = {
     moveWith: 4,
     /** 升级兵种之后资金仍超过多少才建造（每回合最多一座）。 */
     buildAbove: 100,
+    /** 后方整编：每回合最多把两块相邻的后方分组合并成一个战略区域，合并后最多几个地块（小于 2 则不合并）。 */
+    mergeSize: 4,
   },
 
   /** 天赋数值。minLevel：从第几级起才会出现在候选中。 */
@@ -189,6 +201,10 @@ export const BALANCE = {
     academy:         {xpPerDay: [0.5, 1, 1.5]},                           // 每座兵营每天产生的经验
     conscription:    {slots: [3, 6, 9]},                                  // 兵营增加的地块名额
     industrialBase:  {minLevel: 4},
+    cityGuns:        {damage: 1.5, range: 3},                             // 城市每发伤害系数、射程加值
+    gunCrews:        {perGarrison: 0.1, max: 1},                          // 每支驻守部队给城市的伤害加成、加成上限
+    stoutWalls:      {defense: 0.15},                                     // 额外的守城减伤（城市无驻军也开火）
+    fortressBatteries:{shots: [1, 2, 3]},                                 // 要塞城市每天多开火几次（按要塞等级）
     shieldWall:      {trainingTime: 0.75, capacity: 4, hp: 0.9},          // 训练时间系数、名额加值、最大生命系数
     pensions:        {funds: 5},                                          // 每阵亡一支获得的资金
     forwardMarksmen: {damageBonus: 0.4},                                  // 对行军中敌军增伤

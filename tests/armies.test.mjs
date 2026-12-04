@@ -165,6 +165,7 @@ test('armies round-trip through saves, LAN deltas and worker frames; older saves
 test('AI countries form armies through the same orders, and every state stays valid',()=>{
  const state=createGame([{name:'Human',leader:'warden',loadout:['infantry']},{name:'AI 1',leader:'warden',loadout:['cavalry'],ai:true},{name:'AI 2',leader:'warden',loadout:['infantry'],ai:true}],5);
  const e=new Engine(state);let most=0;
- for(let i=0;i<60;i++){e.step(10);most=Math.max(most,e.state.armies.length);for(const army of e.state.armies)assert.ok(members(e,army.id).length>0);}
+ // Town defences make the first attack wait until about a month in (cityDefense.ts): watch two.
+ for(let i=0;i<120;i++){e.step(10);most=Math.max(most,e.state.armies.length);for(const army of e.state.armies)assert.ok(members(e,army.id).length>0);}
  assert.ok(most>0,'AI dispatches formed armies');assert.ok(validateState(e.state));
 });

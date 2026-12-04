@@ -108,6 +108,11 @@ small,.small{font-size:12px;line-height:1.6}
 
 /* Political names sit above terrain but below every interactive HUD element. */
 .country-label-layer,.province-label-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;user-select:none;contain:layout style paint}
+/* Town volleys: a tracer, a muzzle flash and an impact puff per shot, under every badge and plaque. */
+.city-fire-layer{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
+.city-fire-layer line{stroke:#fff0c8;stroke-width:2.6;stroke-linecap:round;filter:drop-shadow(0 0 3px #ffb84d) drop-shadow(0 0 1px #ff9a2e)}
+.city-fire-layer .city-fire-flash{fill:none;stroke:#ffd98a;stroke-width:2.5;filter:drop-shadow(0 0 3px #ffb84d)}
+.city-fire-layer .city-fire-impact{fill:#ffcf7a33;stroke:#ffcf7a;stroke-width:2}
 
 .country-label{position:absolute;left:0;top:0;text-align:center;font-family:var(--serif);font-weight:600;line-height:1.2;letter-spacing:.035em;white-space:pre;color:#172c28;text-shadow:0 1px 2px #efe5c4,0 -1px 2px #efe5c4,1px 0 2px #efe5c4,-1px 0 2px #efe5c4;pointer-events:none}
 
@@ -141,6 +146,16 @@ small,.small{font-size:12px;line-height:1.6}
 .dispatch-preview [data-dispatch-target]{fill:none;stroke:#f38256;stroke-width:1.5;stroke-linejoin:round}
 .dispatch-preview [data-dispatch-glow]{fill:none;stroke:#fa784d;stroke-width:7;stroke-opacity:.42;stroke-linejoin:round;filter:blur(2px)}
 .dispatch-preview circle{fill:#eee4c614;stroke:#eee4c692;stroke-width:.9}
+/* A strategic region reads as a stack of plaques. */
+.province-label[data-merged="true"]{box-shadow:0 0 0 1px #101611,3px 3px 0 -1px #1b211c,3px 3px 0 0 #b18a4e,0 2px 4px #07100dbf,inset 0 0 0 1px #cdad7130}
+.province-label[data-merged="true"][data-selected="true"]{box-shadow:0 0 0 1px #211c13,3px 3px 0 -1px #1b211c,3px 3px 0 0 #f5cb79,0 0 8px #f3c87355,inset 0 0 0 1px #f0cc6c33}
+/* A group that can join the selected one: a dashed frame and a link badge that merges on click. */
+.province-label[data-merge-target="true"]{border-style:dashed;border-color:#efd79f}
+.province-plaque-merge{position:absolute;left:-12px;top:50%;display:grid;place-items:center;width:21px;height:21px;margin-top:-10.5px;border-radius:50%;color:#20180a;background:radial-gradient(circle at 35% 30%,#f8e8b8,#c6a467 62%,#8a6c38);box-shadow:0 0 0 1px #101611,0 0 0 2px #efd79f88,0 2px 4px #000a;cursor:pointer;pointer-events:auto;animation:plaque-merge-pulse 1.8s ease-in-out infinite}
+.province-plaque-merge[hidden]{display:none}
+.province-plaque-merge:hover{filter:brightness(1.15)}
+@keyframes plaque-merge-pulse{0%,100%{box-shadow:0 0 0 1px #101611,0 0 0 2px #efd79f88,0 2px 4px #000a}50%{box-shadow:0 0 0 1px #101611,0 0 0 4px #efd79f55,0 0 12px #efd79f99}}
+@media (prefers-reduced-motion:reduce){.province-plaque-merge{animation:none}}
 .province-label[data-dispatch-source="true"]{cursor:grab}
 .province-label[data-dispatching="true"]{cursor:grabbing}
 .province-label[data-dispatching="true"] .province-plaque-count{color:#ffda8c;text-shadow:0 0 9px #ffc354;cursor:grabbing}

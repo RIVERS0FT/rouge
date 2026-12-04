@@ -1,6 +1,7 @@
 import {openMapSearch} from './map-search.ts';
 import {test,expect} from './static-host.ts';
 import {readFileSync} from 'node:fs';
+import {openSoloSetup} from './lobby.ts';
 const atlas=JSON.parse(readFileSync('src/generated/gameplay-map.json','utf8'));
 test('real global Miller atlas, geographic search and near terrain',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
@@ -8,7 +9,7 @@ test('real global Miller atlas, geographic search and near terrain',async({page}
  await expect(page.locator('.world canvas')).toHaveAttribute('data-projection','miller-cylindrical');
  await expect(page.locator('.world canvas')).toHaveAttribute('data-provinces',String(atlas.provinces.length));
  await page.screenshot({path:'artifacts/miller-menu.png'});
- await page.getByTestId('single-player').click();await page.getByTestId('begin-campaign').click();
+ await openSoloSetup(page);await page.getByTestId('begin-campaign').click();
  await expect(page.locator('.hud-top')).toBeVisible();
  await page.locator('.world canvas').focus();await page.keyboard.press('Home');await expect(page.locator('.world canvas')).toHaveAttribute('data-settled','true',{timeout:15000});
  await page.screenshot({path:'artifacts/miller-world.png'});

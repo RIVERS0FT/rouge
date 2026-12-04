@@ -44,11 +44,11 @@ jobs:
             test-results/
             package-lock.json
             src/generated/world.json
-            docs/WORLD_MAP.md
-            docs/MAP_CROP.md
-            docs/HUD_IDENTITY.md
-            docs/FULLSCREEN_HUD.md
-            docs/STATE_REGIONS.md
+            records/WORLD_MAP.md
+            records/MAP_CROP.md
+            records/HUD_IDENTITY.md
+            records/FULLSCREEN_HUD.md
+            records/STATE_REGIONS.md
             data/state-regions-audit.json
   browser:
     # Separate runners keep software-rendered WebGL tests from competing for CPU.

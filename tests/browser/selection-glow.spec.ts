@@ -1,5 +1,6 @@
 import {openMapSearch} from './map-search.ts';
 import {test,expect,type Page} from './static-host.ts';
+import {openSoloSetup} from './lobby.ts';
 
 async function hoverVisibleLand(page:Page){
  const position=await page.evaluate(async()=>{
@@ -16,7 +17,7 @@ async function hoverVisibleLand(page:Page){
  await expect.poll(async()=>Number(await page.locator('.world canvas').getAttribute('data-selection-glow-vertices'))).toBeGreaterThan(0);
 }
 test('selection preserves owner fill and uses bounded inner glow in strategic and terrain views',async({page},testInfo)=>{
- await page.goto('/');await page.getByTestId('single-player').click();await page.getByTestId('begin-campaign').click();
+ await page.goto('/');await openSoloSetup(page);await page.getByTestId('begin-campaign').click();
  test.setTimeout(150000);
  const canvas=page.locator('.world canvas');
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});

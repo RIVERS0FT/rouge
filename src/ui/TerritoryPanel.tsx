@@ -1,13 +1,14 @@
 import type {CountryAction} from '../game/countryActions.ts';
 import {useLayoutEffect, useRef} from 'react';
-import {regionTroops} from '../game/capacity.ts';
+import {regionGarrison, regionTroops} from '../game/capacity.ts';
+import {regionCityGuns} from '../game/cityDefense.ts';
 import {DT, UNITS} from '../game/content.ts';
 import {constructionProductionMultiplier, fundsIncomeRate, recoveryMultiplier} from '../game/construction.ts';
 import {factionColor} from '../game/factionColors.ts';
 import {MAP} from '../game/map.ts';
 import type {BattleStrength} from '../game/strength.ts';
 import {capacityFor, regionProductionRate} from '../game/territoryEconomy.ts';
-import {talentProfile, tradeBonus} from '../game/talentEffects.ts';
+import {CITY_DEFENSE, MAX_DAMAGE_REDUCTION, STOUT_WALLS_DEFENSE, talentProfile, tradeBonus} from '../game/talentEffects.ts';
 import type {GameState, Kind} from '../game/types.ts';
 import {FactionSwatch} from './FactionSwatch.tsx';
 import {DockPanel, Pips, SectionRibbon} from './hud/DockPanel.tsx';
@@ -17,6 +18,7 @@ import {t, playerName, type Language} from './i18n.ts';
 import {Tip, TipNote, TipRow, TipTitle} from './Tooltip.tsx';
 import {UnitIcon} from './UnitSelection.tsx';
 import {TerritoryConstruction} from './TerritoryConstruction.tsx';
+import {TerritoryMerge} from './TerritoryMerge.tsx';
 import {PowerBar, SideFlag, formatStrength, sideName, standing, strengthHint} from './strengthView.tsx';
 
 type Props = {
@@ -24,6 +26,8 @@ type Props = {
  /** The fight in this region, if two or more sides stand in it. */
  battle?: BattleStrength;
  onFocus: () => void; onManage: () => void; onClose: () => void; onCommand: (command: CountryAction) => void;
+ /** Lights a region up on the map while a merge choice is pointed at (-1 clears it). */
+ onPreview?: (region: number) => void;
  /** Opens a country's own window (its owner, or a side of the battle). */
  onCountry?: (id: number) => void;
 };
@@ -33,7 +37,7 @@ type Props = {
  * garrison ledger, capture threat, the production queue and administration.
  * One reading order serves desktop docks and the compact bottom sheet.
  */
-export function TerritoryPanel({state, selected, actor, eliminated, language, hidden = false, battle, onFocus, onManage, onClose, onCommand, onCountry}: Props) {
+export function TerritoryPanel({state, selected, actor, eliminated, language, hidden = false, battle, onFocus, onManage, onClose, onCommand, onCountry, onPreview}: Props) {
  const body = useRef<HTMLDivElement>(null);
  // Either the body (wide docks) or the whole sheet (compact layouts) scrolls; start both at
  // the top for a new region and whenever the window is shown again.
@@ -81,6 +85,7 @@ export function TerritoryPanel({state, selected, actor, eliminated, language, hi
     {capacity <= 24 && <Pips value={garrison} total={capacity} className="garrison-pips"/>}
    </div>
   </dl>
+  {MAP[selected].playable && <CityDefense state={state} region={selected} language={language}/>}
   {province.capture > 0 && <section className="province-capture">
    <SectionRibbon aside={captor ? <bdi>{playerName(language, captor)}</bdi> : undefined}>{text('capture')}</SectionRibbon>
    <div className="progress progress-danger" role="progressbar" aria-label={text('capture')} aria-valuemin={0} aria-valuemax={CAPTURE_THRESHOLD} aria-valuenow={Math.min(CAPTURE_THRESHOLD, province.capture)}>
@@ -88,6 +93,7 @@ export function TerritoryPanel({state, selected, actor, eliminated, language, hi
    </div>
   </section>}
   {battle && <BattleSection state={state} battle={battle} actor={actor} language={language} onCountry={onCountry}/>}
+  <TerritoryMerge state={state} selected={selected} actor={actor} eliminated={eliminated} language={language} onCommand={onCommand} onSplit={onManage} onPreview={onPreview}/>
   {province.owner === actor && <section className="province-production">
    <SectionRibbon aside={player.funds <= 0 ? text('trainingPausedFunds') : undefined}>{text('production')}</SectionRibbon>
    <div className="production-row">
@@ -116,6 +122,25 @@ export function TerritoryPanel({state, selected, actor, eliminated, language, hi
   </dl>}
   <TerritoryConstruction state={state} selected={selected} actor={actor} eliminated={eliminated} language={language} onCommand={onCommand}/>
  </DockPanel>;
+}
+/** The town's own fire and walls (cityDefense.ts): what it shoots with a garrison, and whether it is firing now. */
+function CityDefense({state, region, language}: {state: GameState; region: number; language: Language}) {
+ const text = (key: string) => t(language, key);
+ const owner = state.provinces[region].owner, player = state.players[owner], garrison = regionGarrison(state, owner, region);
+ // Silent towns still show what one battalion at home would let them fire.
+ const gun = regionCityGuns(state, region, undefined, Math.max(1, garrison)), firing = garrison > 0 || Boolean(player && talentProfile(player).stoutWalls);
+ const walls = Math.round(Math.min(MAX_DAMAGE_REDUCTION, CITY_DEFENSE + (player && talentProfile(player).stoutWalls ? STOUT_WALLS_DEFENSE : 0)) * 100);
+ if(!gun) return null;
+ const fire = text('cityFire').replace('{shots}', String(gun.shots)).replace('{damage}', String(Math.round(gun.damage)));
+ return <Tip as="div" className={`province-city${firing ? ' is-firing' : ''}`} testId="province-city" focusable tapToggle
+  content={<><TipTitle aside={text('cityRange').replace('{range}', String(gun.range))}>{text('cityDefense')}</TipTitle><TipNote>{text('cityDefenseTip')}</TipNote></>}>
+  <span className="province-city-label"><Icon name="tower" size={15}/>{text('cityDefense')}</span>
+  <span className="province-city-value">
+   <span>{text('cityRange').replace('{range}', String(gun.range))}</span>
+   <span data-tone={firing ? undefined : 'muted'}>{firing ? fire : text('citySilent')}</span>
+   <span>{text('cityWalls').replace('{walls}', String(walls))}</span>
+  </span>
+ </Tip>;
 }
 /** The fight in this region: every side's strength share, who leads, troops and losses. */
 function BattleSection({state, battle, actor, language, onCountry}: {state: GameState; battle: BattleStrength; actor: number; language: Language; onCountry?: (id: number) => void}) {

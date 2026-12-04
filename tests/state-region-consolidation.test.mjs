@@ -68,19 +68,16 @@ test('1.15.1 reunites whole adjacent Chukotka and Kamchatka only, preserving all
  assert.deepEqual(complete.displayName,['堪察加','Kamchatka']);
  assert.equal(after.has('group:RUS-3468'),false);
  assert.equal(PLAYABLE_COUNT,finalPlayableCount);
- const id = provinceByCode('RUS-3468');
- const region = MAP[id];
- assert.deepEqual(region.sourceAtoms,expectedAtoms);
- assert.deepEqual(region.name,complete.displayName);
- assert.equal(region.locked,true);
- assert.equal(INITIAL_TERRITORY_GROUPING.groups.filter(g => g.atoms.includes(region.code)).length,1);
- assert.ok(searchProvinces('RUS-2321').some(p=>p.id===id));
- assert.ok(searchProvinces('Kamchatka').some(p=>p.id===id));
+ // The final Russian layer follows the Natural Earth federal subjects: Chukotka and Kamchatka stand apart again.
  for(const code of expectedAtoms) {
-  const {center} = source.get(code);
+  const id = provinceByCode(code),region = MAP[id],{center} = source.get(code);
+  assert.deepEqual(region.sourceAtoms,[code]);
+  assert.equal(region.locked,true);
+  assert.equal(INITIAL_TERRITORY_GROUPING.groups.filter(g => g.atoms.includes(region.code)).length,1);
   assert.equal(provinceAt(center.x,center.z),id);
-  assert.equal(provinceByCode(code),id);
+  assert.ok(searchProvinces(code).some(p=>p.id===id));
  }
+ assert.ok(searchProvinces('Kamchatka').some(p=>p.id===provinceByCode('RUS-3468')));
 });
 
 test('current reference mergers reject key, atom membership and contact drift', () => {

@@ -9,7 +9,7 @@ import {SAVE_PREFIX} from '../src/game/save.ts';
 import {terrainAt,terrainSegment} from '../src/game/terrain-navigation.ts';
 import atlas from '../src/generated/world.js';
 import plan from '../data/reviewed-class-a-gameplay-regions.json' with {type:'json'};
-import {correctedAnchor} from './reviewed-ocean-fixtures.mjs';
+import {correctedAnchor,isRussianRepartition,finalRegionCount,finalPlayableCount} from './reviewed-ocean-fixtures.mjs';
 
 const base=JSON.parse(gunzipSync(readFileSync(new URL('../data/natural-earth-admin1-base.json.gz',import.meta.url))));
 const source=new Map(SOURCE_MAP.map(atom=>[atom.code,atom]));
@@ -19,12 +19,17 @@ const find=code=>MAP[provinceByCode(code)];
 
 test('A-page approval transfers precisely 63 groups into 50 existing labels and land anchors',()=>{
  const receivers=new Set(),atomsReviewed=new Set(),caseIds=new Set();
- let removed=0;
+ let removed=0,superseded=0;
  for(const row of plan.regions){
   assert.match(row.auditCase,/^multi:STATE_/);
   assert.ok(!caseIds.has(row.auditCase));caseIds.add(row.auditCase);
   const target=find(row.anchorAtomId);
   const atoms=[...row.targetSourceIds,...row.sources.flatMap(s=>s.sourceIds)].sort();
+  // Russia now follows its Natural Earth federal subjects (russia-administrative-regions.test.mjs).
+  if(atoms.some(isRussianRepartition)){
+   superseded++;receivers.add(row.anchorAtomId);removed+=row.sources.length;for(const id of atoms)atomsReviewed.add(id);
+   continue;
+  }
   assert.ok(!receivers.has(target.id));receivers.add(target.id);
   assert.deepEqual(target.sourceAtoms,atoms);
   assert.deepEqual(target.name,row.displayName);
@@ -42,12 +47,12 @@ test('A-page approval transfers precisely 63 groups into 50 existing labels and 
    removed++;
   }
  }
- assert.equal(receivers.size,50);assert.equal(removed,63);assert.equal(atomsReviewed.size,795);
- assert.equal(MAP_METADATA.count,687);assert.equal(MAP_METADATA.playableCount,683);
+ assert.equal(receivers.size,50);assert.equal(removed,63);assert.equal(atomsReviewed.size,795);assert.ok(superseded>0);
+ assert.equal(MAP_METADATA.count,finalRegionCount);assert.equal(MAP_METADATA.playableCount,finalPlayableCount);
  assert.equal(MAP_METADATA.sourceAtomCount,4596);
- assert.equal(MAP_ID,'earth-natural-earth-admin1-511-regions-v28');
- assert.equal(STATE_VERSION,30);assert.equal(SAVE_PREFIX,'rouge.save.natural-earth-admin1.regions.v30.');
- assert.equal(RULES_ID,'admin1-locked-game-regions-v47');
+ assert.equal(MAP_ID,'earth-natural-earth-admin1-511-regions-v29');
+ assert.equal(STATE_VERSION,31);assert.equal(SAVE_PREFIX,'rouge.save.natural-earth-admin1.regions.v31.');
+ assert.equal(RULES_ID,'admin1-locked-game-regions-v48');
 });
 
 test('approved disconnected fragments share game ownership only, not terrain or physical routes',()=>{
@@ -57,6 +62,8 @@ test('approved disconnected fragments share game ownership only, not terrain or 
   if(row.expectedNewIslandAttachments.length)receivers++;
   for(const [a,b] of row.expectedNewIslandAttachments){
    links++;
+   // The Russian repartition reattaches its islet to Yamal-Nenets.
+   if(isRussianRepartition(a)&&isRussianRepartition(b))continue;
    assert.ok(management.get(a).includes(b)&&management.get(b).includes(a));
    assert.ok(!raw.get(a).includes(b)&&!raw.get(b).includes(a));
   }

@@ -1,47 +1,11 @@
-# Eight-unit roster
+# 兵种与升级
 
-New campaigns still select exactly one kind. Every kind can fight, capture, train,
-upgrade and use the existing certified sea routes. No extra resources or locked
-unit combinations are required.
+**职责**　维护可选兵种、兵种定位、九项基础属性的含义，以及常规升级和伤害规则。抽取和叠加天赋见 [天赋与流派](TALENT_BUILDS.md)。
 
-| Kind | Role | HP | Attack | Defense | Attacks/s | Splash radius | Range | Train seconds | Land speed | Sea speed |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| skirmisher | Fragile, mobile ranged infantry | 75 | 12 | 0 | 1 | 0 | 4.6 | 18 | 3 | 3 |
-| grenadier | Durable close-range splash infantry | 130 | 18 | 20 | 0.8 | 0.7 | 2.3 | 24 | 2.2 | 3 |
-| heavyCavalry | Durable slow-recruiting melee cavalry | 155 | 30 | 25 | 0.65 | 0 | 1.6 | 32 | 3.4 | 3 |
-| horseArtillery | Mobile, shorter-range light artillery | 70 | 28 | 0 | 0.55 | 0.8 | 5.8 | 30 | 2.8 | 3 |
+开局选择一个兵种。线列步兵承担正面作战，轻骑兵强调机动，野战炮以射程与溅射换取机动性，工兵更快完成占领。散兵适合机动射击，掷弹兵适合近距离溅射，重骑兵承担耐久突击，骑炮兵比野战炮移动更快、射程更短。
 
-These are initial balance values, not a claim of equal win rates. The live
-numbers are in `src/game/balance.ts` (`BALANCE.units`). Distance uses
-map coordinates; time uses simulation seconds. Existing four-kind values remain
-unchanged. Splash uses the existing 35% secondary damage, at most two secondary
-enemies, no friendly fire. Only engineers receive the innate 1.5 capture rate.
+## 属性与结算
 
-## Families and talents
-UNIT_FAMILY still groups kinds for display, but talents are offered per exact
-kind: every kind has two signature talents (engineers three), so the eight
-starting units draw eight different pools. The former family talents keep their
-IDs with conditional effects (for example Charge: light cavalry +35% damage while
-under orders; Siege guns: field artillery +40% against garrisoned troops). Upgrades
-remain per-kind. There is no charge animation, auto-kiting, deployment requirement
-or minimum firing range. See [Talents and builds](TALENT_BUILDS.md).
+九项属性分别为生命、单次攻击、防御、每日攻击次数、溅射半径、攻击距离、训练天数、陆速和海速。距离使用地图单位。防御按 `100 / (100 + 防御)` 缩放受到的伤害，天赋可以进一步修正。同一攻击的溅射只作用于符合范围条件的其他敌军。城镇的城防开火也按同一公式结算，驻守在己方地块的部队另有守城减伤，见[战役规则](GAME_DESIGN.md)「城防」。
 
-## Compatibility
-- Local v5 saves containing only the original roster can import with missing new
-  upgrade entries initialized to zero, after checksum verification. Existing
-  values are never overwritten. An active new-kind save missing upgrades is invalid.
-- Network state remains strictly validated; RULES_ID changed so old clients
-  cannot join new-rule rooms.
-- AI opponents are seeded from all eight choices, with distinct choices for the
-  two solo opponents.
-- Fractional attack cooldown retains sub-tick remainder during continuous fire.
-  This prevents heavy cavalry/horse artillery rates drifting with 0.05-second ticks.
-
-## Verification
-Automated coverage includes all nine values, individual campaign production and
-upgrades, family bonuses, bounded splash, 60-second attack frequency, old-save
-migration, replication, AI upgrading, individual capture, certified cross-channel
-transport/landing/capture, and four-seat LAN commands. Browser coverage additionally
-checks eight-card exclusive selection, language/reopening and a new-kind upgrade.
-Balance still needs representative same-count, same-production-time and full
-campaign playtests with varied starting locations.
+火力、生存和机动升级按兵种分别计级，提升攻击、生命和陆速；海运使用独立海速。八个兵种的参数与升级增量统一维护在[平衡配置](../src/game/balance.ts)。

@@ -2,6 +2,7 @@ import {openMapSearch} from './map-search.ts';
 import {test,expect,type Page} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
+import {openArchives} from './lobby.ts';
 const fixture=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-unit-model-fixture.mjs','--marching'],{encoding:'utf8',maxBuffer:16*1024*1024}));
 async function freezeSimulation(page:Page){
  // These checks compare a fixed renderer fixture across camera modes. GPU
@@ -14,7 +15,7 @@ async function freezeSimulation(page:Page){
 async function load(page:Page){
  await freezeSimulation(page);
  await page.addInitScript(({key,value})=>localStorage.setItem(key,value),fixture);
- await page.goto('/');await page.getByTestId('open-saves').click();
+ await page.goto('/');await openArchives(page);
  await page.locator('.save-card').filter({hasText:'Unit model fixture'}).getByRole('button',{name:'载入',exact:true}).click();
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});
  await page.getByTestId('toggle-pause').click();await expect(page.getByTestId('toggle-pause')).toHaveText('▶');
@@ -96,7 +97,7 @@ test('large strategic armies stay hidden and 3D capacity still grows',async({pag
  await freezeSimulation(page);
  const capacity=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-capacity-fixture.mjs','--marching'],{encoding:'utf8',maxBuffer:16*1024*1024}));
  await page.addInitScript(({key,value})=>localStorage.setItem(key,value),capacity);
- await page.goto('/');await page.getByTestId('open-saves').click();
+ await page.goto('/');await openArchives(page);
  await page.locator('.save-card').filter({hasText:'Capacity regression fixture'}).getByRole('button',{name:'载入',exact:true}).click();
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});await page.getByTestId('toggle-pause').click();
  const canvas=page.locator('.world canvas');await canvas.focus();await page.keyboard.press('Home');await expect(canvas).toHaveAttribute('data-settled','true',{timeout:20000});

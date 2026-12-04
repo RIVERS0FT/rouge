@@ -6,6 +6,7 @@ import southAmerica from '../data/south-america-gameplay-regions.json' with {typ
 import northAmerica from '../data/north-america-gameplay-regions.json' with {type:'json'};
 import adjacent from '../data/approved-adjacent-gameplay-regions.json' with {type:'json'};
 import classA from '../data/reviewed-class-a-gameplay-regions.json' with {type:'json'};
+import russia from '../data/russia-administrative-regions.json' with {type:'json'};
 import {readFileSync} from 'node:fs';
 // Read, not imported: an import would share the module the historical map fixture replaces.
 const anchorCorrections=JSON.parse(readFileSync(new URL('../data/gameplay-anchor-corrections.json',import.meta.url),'utf8'));
@@ -37,7 +38,14 @@ export const isReviewedOceanBatch=id=>bySource.has(id);
 /** The current atlas reads the reviewed anchor through the final edge-anchor corrections. */
 const correctedAnchors=new Map(anchorCorrections.anchors.filter(row=>row.from).map(row=>[row.from,row.to]));
 export const correctedAnchor=anchorAtomId=>correctedAnchors.get(anchorAtomId)??anchorAtomId;
-export const finalRegionCount=884-plans.flatMap(plan=>plan.regions).reduce((n,row)=>n+Object.keys(row.members).length-1,0);
+/** The last layer, data/russia-administrative-regions.json, replaces the 51 groups holding Russian atoms
+ * (one shared Kaliningrad with Warmia-Masuria, which stays as a region of its own) with one region per federal subject. */
+export const RUSSIAN_GROUPS_BEFORE=51;
+const russianIds=new Set([...russia.regions.flatMap(row=>row.atomIds),'POL-3139']);
+/** Atoms the Russian repartition regroups: every Russian atom, and Warmia-Masuria, which shared Kaliningrad's group. */
+export const isRussianRepartition=id=>russianIds.has(id);
+export const russianRegionDelta=russia.regions.length+1-RUSSIAN_GROUPS_BEFORE;
+export const finalRegionCount=884-plans.flatMap(plan=>plan.regions).reduce((n,row)=>n+Object.keys(row.members).length-1,0)+russianRegionDelta;
 export const finalPlayableCount=finalRegionCount-4;
 const beforeClassAEntries=plans.slice(0,-1).flatMap(entries);
 const beforeClassABySource=new Map(beforeClassAEntries);

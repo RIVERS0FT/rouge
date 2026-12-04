@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
 import {openMapSearch} from './map-search.ts';
+import {openArchives} from './lobby.ts';
 
 test('the near map renders modern houses and each constructed facility, the strategic map hides them',async({page})=>{
  test.setTimeout(180000);
@@ -14,7 +15,7 @@ test('the near map renders modern houses and each constructed facility, the stra
  await page.addInitScript(({key,value})=>localStorage.setItem(key,value),fixture);
  await page.goto('/');
  await page.getByRole('button',{name:'English',exact:true}).click();
- await page.getByTestId('open-saves').click();
+ await openArchives(page);
  await page.locator('.save-card').filter({hasText:fixture.name}).getByRole('button',{name:'Load',exact:true}).click();
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});
  const search=await openMapSearch(page);

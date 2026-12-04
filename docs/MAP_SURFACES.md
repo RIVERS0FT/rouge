@@ -1,5 +1,7 @@
 # Land relief and ocean surface
 
+**职责**　维护陆地阴影、海面、海岸、国界、占领与选区效果，以及地表纹理来源和加载。地图图幅由《行政地块与地图来源》维护，地形通行规则由《陆海寻路》维护。
+
 These are **visual-only** surfaces. Gameplay geography, elevation, sea/land mask,
 pathfinding, collision, entity state and save/LAN identity remain unchanged.
 Existing land triangles and coastline lines cover the same flat sea plane in both
@@ -132,3 +134,10 @@ one scale so tiny islands do not gain a second floating outline. No border
 colors, widths or classification rules change. The browser evidence waits for
 the campaign to finish loading and captures Greenland, a hole-bearing Hungarian
 region and Fiji in addition to desktop/phone strategic and terrain views.
+
+## 疆界与占领
+
+国家疆界按实时玩家归属显示，真人与 AI 使用同一规则：不同国家之间为醒目的深色粗线，同国家内部不同管理地块之间为低透明度细线，已合并管理组的内部原子边界继续隐藏。每个中立管理地块独立视为一个国家，中立之间也画国家疆界。占领、合并与拆分后即时更新，不改变实际领土、兵力或地理数据；海岸保留独立轮廓，日期线裁切不额外画接缝。国家与选中描边采用屏幕像素宽度，保持手机、缩放和地形视角下的辨识度。
+
+- **国界晕染**：每个玩家势力的颜色在国界与海岸处加深并略增饱和，形成水彩晕边。晕染在领土归属变化时一次性烘焙进覆盖整张地图的单通道贴图，陆地着色器按地图坐标采样；相机移动时零额外开销，日期线两侧连续，CPU 顶点颜色保持原始势力色。
+- **占领斜纹**：正在被占领的地块显示占领方颜色的斜条纹，条纹随占领进度加宽，占领完成或中断后消失。

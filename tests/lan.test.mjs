@@ -5,6 +5,7 @@ import { MAP_ID, RULES_ID, LAN_RULES_ID, VERSION } from '../src/game/content.ts'
 import { createLanServer } from '../server/lan.ts';
 import { applyFrame } from '../src/platform/replication.ts';
 import { PLAYABLE_COUNT } from '../src/game/map.ts';
+import { getSpawnCapacity } from '../src/game/spawns.ts';
 import {countryActions} from '../src/game/countryActions.ts';
 import {garrisonFixture} from './helpers/garrison-fixture.mjs';
 const setup={name:'Human',leader:'warden',loadout:['infantry'],flag:{type:'custom',pattern:'vertical',colors:['#123456','#abcdef','#ffffff']}};
@@ -143,4 +144,82 @@ test('a full neutral-garrison reconnect survives the next ordered LAN delta',asy
   assert.equal(delta.state.units.length,10);
   assert.equal(applyFrame(first,delta).units.length,first.units.length);
  }finally{controller.abort();await host.close();}
+});
+
+test('Join game lists the open rooms whose host is connected, and none that started, filled or were left',async()=>{
+ const host=createLanServer();await new Promise(resolve=>host.server.listen(0,'127.0.0.1',resolve));
+ const base=`http://127.0.0.1:${host.server.address().port}/api`,headers={'X-Rouge-Map':MAP_ID,'X-Rouge-Rules':LAN_RULES_ID,'Content-Type':'application/json'};
+ const streams=[];
+ const post=async(path,body,token,connect=true)=>{
+  const r=await fetch(base+path,{method:'POST',headers:{...headers,...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(body)});
+  const data=await r.json();if(r.status===201&&data.token&&connect)streams.push(await connectTicket(base,data));
+  return data;
+ };
+ const list=async()=>(await(await fetch(base+'/rooms',{headers})).json()).rooms;
+ try{
+  assert.deepEqual(await list(),[]);
+  const a=await post('/rooms',{setup,aiCount:3});
+  assert.deepEqual(await list(),[{code:a.code,host:'Human',leader:'warden',flag:setup.flag,humans:1,online:1,aiCount:3,capacity:getSpawnCapacity()}]);
+  await post(`/rooms/${a.code}/join`,{setup:{...setup,name:'Guest'}});
+  assert.deepEqual((await list()).map(room=>[room.humans,room.online]),[[2,2]]);
+  // A host that never connected (or left to play alone) and a room without a free place are not offered.
+  await post('/rooms',{setup:{...setup,name:'Away'}},undefined,false);
+  await post('/rooms',{setup:{...setup,name:'Full'},aiCount:getSpawnCapacity()-1});
+  assert.deepEqual((await list()).map(room=>room.code),[a.code]);
+  assert.equal((await fetch(`${base}/rooms/${a.code}/start`,{method:'POST',headers:{...headers,Authorization:`Bearer ${a.token}`},body:'{}'})).status,200);
+  assert.deepEqual(await list(),[]);
+  // Listing checks the same map and rules identity as every room call.
+  assert.equal((await fetch(base+'/rooms')).status,409);
+ }finally{for(const stream of streams)stream.abort();await host.close();}
+});
+
+/** An event stream of a seat, with the events read so far. */
+async function follow(base,ticket){
+ const controller=new AbortController(),response=await fetch(`${base}/rooms/${ticket.code}/events`,{headers:{Authorization:`Bearer ${ticket.token}`,'X-Rouge-Map':MAP_ID,'X-Rouge-Rules':LAN_RULES_ID},signal:controller.signal});
+ assert.equal(response.status,200);
+ const events=[],reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',ended=false;
+ void(async()=>{try{for(;;){const{done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let end;
+  while((end=buffer.indexOf('\n\n'))>=0){const line=buffer.slice(0,end).split('\n').find(l=>l.startsWith('data: '));buffer=buffer.slice(end+2);if(line){const event=JSON.parse(line.slice(6));if(event.type!=='state'&&event.type!=='delta')events.push(event);}}}}catch{/* Aborted. */}ended=true;})();
+ const until=async check=>{for(const stop=Date.now()+5000;Date.now()<stop;await new Promise(r=>setTimeout(r,20)))if(check())return;assert.fail(`events: ${JSON.stringify(events)}`);};
+ return {events,until,get ended(){return ended;},close:()=>controller.abort()};
+}
+
+test('the host removes a player before the match: seats move up, the player is told and cannot come back',async()=>{
+ const host=createLanServer();await new Promise(resolve=>host.server.listen(0,'127.0.0.1',resolve));
+ const base=`http://127.0.0.1:${host.server.address().port}/api`,streams=[];
+ const call=async(path,body,token,peer)=>{const r=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{'X-Rouge-Map':MAP_ID,'X-Rouge-Rules':LAN_RULES_ID,'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{}),...(peer?{'X-Rouge-Peer':peer}:{})},body:body===undefined?undefined:JSON.stringify(body)});return{status:r.status,data:await r.json()};};
+ try{
+  const owner=(await call('/rooms',{setup,aiCount:1})).data,code=owner.code;
+  const a=(await call(`/rooms/${code}/join`,{setup:{...setup,name:'A'}},undefined,'76561198000000001')).data;
+  const b=(await call(`/rooms/${code}/join`,{setup:{...setup,name:'B'}},undefined,'76561198000000002')).data;
+  assert.deepEqual([a.actor,b.actor],[1,2]);
+  const hostStream=await follow(base,owner),aStream=await follow(base,a),bStream=await follow(base,b);streams.push(hostStream,aStream,bStream);
+  // Each stream starts with its own seat.
+  await bStream.until(()=>bStream.events.some(e=>e.type==='seat'&&e.actor===2));
+  // Only the host removes, only other players, only seats that exist.
+  assert.deepEqual(await call(`/rooms/${code}/kick`,{seat:2},a.token),{status:403,data:{error:'hostOnly'}});
+  for(const seat of [0,3,'1',-1])assert.deepEqual(await call(`/rooms/${code}/kick`,{seat},owner.token),{status:400,data:{error:'invalidSeat'}},String(seat));
+  const removed=await call(`/rooms/${code}/kick`,{seat:1},owner.token);
+  assert.equal(removed.status,200);
+  assert.deepEqual(removed.data.seats.map(seat=>[seat.id,seat.name]),[[0,'Human'],[1,'B']]);
+  // The removed player is told and their stream ends; the player behind moves up a seat.
+  await aStream.until(()=>aStream.events.some(e=>e.type==='kicked')&&aStream.ended);
+  await bStream.until(()=>bStream.events.some(e=>e.type==='seat'&&e.actor===1));
+  await hostStream.until(()=>hostStream.events.some(e=>e.type==='room'&&e.room.seats.length===2));
+  // Their token is refused everywhere, and they cannot rejoin; other players still can.
+  for(const path of ['info','events'])assert.deepEqual(await call(`/rooms/${code}/${path}`,undefined,a.token),{status:403,data:{error:'kicked'}},path);
+  assert.deepEqual(await call(`/rooms/${code}/join`,{setup:{...setup,name:'A again'}},undefined,'76561198000000001'),{status:403,data:{error:'kicked'}});
+  const c=(await call(`/rooms/${code}/join`,{setup:{...setup,name:'C'}},undefined,'76561198000000003')).data;
+  assert.equal(c.actor,2);
+  // B, now seat 1, reconnects to seat 1, plays country 1 and commands it.
+  bStream.close();
+  const bAgain=await follow(base,b);streams.push(bAgain);
+  await bAgain.until(()=>bAgain.events[0]?.type==='seat'&&bAgain.events[0].actor===1);
+  streams.push(await follow(base,c));
+  assert.equal((await call(`/rooms/${code}/start`,{},owner.token)).status,200);
+  const players=host.rooms.get(code).engine.state.players;
+  assert.deepEqual(players.slice(0,3).map(p=>p.name),['Human','B','C']);
+  assert.deepEqual(await call(`/rooms/${code}/command`,{command:{type:'upgrade',kind:'infantry',stat:'attack'}},b.token),{status:200,data:{ok:true}});
+  assert.deepEqual(await call(`/rooms/${code}/kick`,{seat:1},owner.token),{status:409,data:{error:'alreadyStarted'}});
+ }finally{for(const stream of streams)stream.close();await host.close();}
 });

@@ -1,11 +1,12 @@
 import {openMapSearch} from './map-search.ts';
 import {test,expect} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
+import {openArchives} from './lobby.ts';
 test('locked base game regions merge in-game and split only back to base regions',async({page})=>{
  test.setTimeout(180000);
  const fixture=JSON.parse(execFileSync(process.execPath,['--experimental-strip-types','tests/create-territory-ui-fixture.mjs'],{encoding:'utf8',maxBuffer:16*1024*1024}));
  await page.addInitScript(({key,value})=>localStorage.setItem(key,value),fixture);
- await page.goto('/');await page.getByRole('button',{name:'English',exact:true}).click();await page.getByTestId('open-saves').click();
+ await page.goto('/');await page.getByRole('button',{name:'English',exact:true}).click();await openArchives(page);
  await expect(page.getByTestId('legacy-map-save-notice')).toHaveCount(0);
  await page.locator('.save-card').filter({hasText:'Territory UI fixture'}).getByRole('button',{name:'Load',exact:true}).click();
  await page.getByTestId('toggle-pause').click();
@@ -15,7 +16,7 @@ test('locked base game regions merge in-game and split only back to base regions
  await expect(page.getByTestId('split-territory-group')).toBeDisabled();
  await expect(page.getByTestId('merge-territory-groups')).toBeDisabled();
  await expect(page.getByTestId('territory-split-atom')).toBeDisabled();
- await expect(page.getByTestId('territory-split-explanation')).toContainText('Preprocessed merges are locked');
+ await expect(page.getByTestId('territory-split-explanation')).toContainText('A single region cannot be split');
  const before=Number(await panel.getAttribute('data-revision'));
  await page.getByTestId('territory-merge-neighbor').first().check();await page.getByTestId('merge-territory-groups').click();
  await expect.poll(async()=>Number(await panel.getAttribute('data-revision'))).toBeGreaterThan(before);
@@ -28,6 +29,6 @@ test('locked base game regions merge in-game and split only back to base regions
  await expect.poll(async()=>Number(await panel.getAttribute('data-revision'))).toBeGreaterThan(merged);
  await expect(page.getByTestId('territory-split-atom')).toHaveCount(1);
  await expect(page.getByTestId('territory-split-atom')).toBeDisabled();
- await expect(page.getByTestId('territory-split-explanation')).toContainText('Preprocessed merges are locked');
+ await expect(page.getByTestId('territory-split-explanation')).toContainText('A single region cannot be split');
  await expect(page.getByTestId('split-territory-group')).toBeDisabled();
 });

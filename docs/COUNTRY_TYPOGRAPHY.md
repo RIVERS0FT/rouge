@@ -1,5 +1,7 @@
 # Country names
 
+**职责**　维护地图国名的国土内曲线、字号、字距、描边和字形绘制。国家如何得名见 [开局与国家身份](OPEN_GAME_SETUP.md)，势力基础色见 [势力配色](HISTORICAL_PALETTE.md)。
+
 Country typography follows the country labels measured in
 [Shanhe Shapan](https://shanheshapan.us.ci/) on 2026-11-14:
 
@@ -31,3 +33,7 @@ also runs in a worker. The visible SVG is hidden after the GPU texture is ready.
 Browser checks cover Chinese/English, desktop/phone, complete glyph containment,
 upright angles and inverse-projected glyph positions throughout zoom. Screenshots
 are written to `artifacts/country-style-{desktop,mobile}-zh.png`.
+
+## 国土内的排版路径
+
+国家名称沿国土内部的单弧线排列，每个名字仅使用一个控制点的二次贝塞尔曲线，只有一个弯折方向。优先选取最大的连通国土，避开湖泊、海湾及离岛间的海面；国土过于曲折时选择较短的内部弧线。行政区之间的内部边界不影响可用空间。使用真实国界的内部距离计算整段文字的安全范围，完整字形、重音符号和描边均保留余量；字号与字距随可用路径调整，空间不足以显示至少 10 像素文字时，放大地图后才显示。面积重心仍用于几何统计，但不再强制文字落在可能位于海上的重心位置。

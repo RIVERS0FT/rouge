@@ -92,7 +92,8 @@ test('encircled defenders take more damage from everyone',()=>{
  const {s,province}=scenario('infantry',['encirclement'],'infantry',[],1);
  const region=MAP[province];for(const id of region.neighbors)if(MAP[id].playable)s.provinces[id].owner=0;
  const lanes=combatLanes(s.units,s,(owner,kind)=>stats(s.players[owner],kind));
- for(let i=3;i<8;i++)close(lanes.taken[i],Math.max(-BALANCE.combat.maxDamageIncrease,-T.encirclement.damageTaken));
+ // Garrisons at home keep their town's walls (BALANCE.city.defense) against the encirclement penalty.
+ for(let i=3;i<8;i++)close(lanes.taken[i],Math.max(-BALANCE.combat.maxDamageIncrease,-T.encirclement.damageTaken+(s.units[i].target===null?BALANCE.city.defense:0)));
  for(let i=0;i<3;i++)close(lanes.taken[i],0);
 });
 

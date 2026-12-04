@@ -28,6 +28,8 @@
   {"atom": "IND-3257", "lonLat": [88.36, 22.57], "note": "Kolkata; the label point sat on the Dhaka border"},
   {"atom": "GRC-3001", "lonLat": [25.40, 41.12], "note": "Komotini; the label point sat on the Burgas border"},
   {"atom": "RUS-2379", "lonLat": [61.40, 55.16], "note": "Chelyabinsk city; the label point sat on the Qostanay border"},
+  {"atom": "RUS-2303", "lonLat": [44.90, 43.31], "note": "Karabulak beside Nazran; once Ingushetia stood alone (map v29) its label point, Nazran and Magas all lie within 1.6 of a region border"},
+  {"atom": "RUS-2372", "lonLat": [45.18, 54.19], "note": "Saransk; once Mordovia stood alone (map v29) its label point lay on a region border"},
   {"atom": "JPN-1850", "lonLat": [135.77, 35.01], "note": "Kyoto city; the label point sat on the Nagano border"}
  ]
 }

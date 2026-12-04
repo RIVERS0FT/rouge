@@ -1,5 +1,6 @@
 import {test,expect} from './static-host.ts';
 import {waitForRuntime} from './readiness.ts';
+import {openSoloSetup} from './lobby.ts';
 
 for(const [width,height] of [[844,390],[915,412],[667,375],[740,430]])test(`mobile landscape ${width}x${height}: battle HUD and dialogs fit`,async({page})=>{
  test.setTimeout(90000);
@@ -7,7 +8,7 @@ for(const [width,height] of [[844,390],[915,412],[667,375],[740,430]])test(`mobi
   await page.setViewportSize({width,height});
   await page.goto('/');
   await expect(page.getByTestId('single-player')).toBeVisible();
-  await page.getByTestId('single-player').click();await waitForRuntime(page);
+  await openSoloSetup(page);await waitForRuntime(page);
   await expect(page.getByTestId('begin-campaign')).toBeVisible();
   await page.getByTestId('begin-campaign').click();
   await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});

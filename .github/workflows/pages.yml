@@ -101,7 +101,7 @@ jobs:
           notices.push('\nLand shading: Natural Earth Shaded Relief 3.2.0. Public domain. Visual-only Miller reprojection and recoloring. Ocean surface: original procedural ripple and reflection shader; no ocean-bottom artwork. https://www.naturalearthdata.com/about/terms-of-use/\n');
           fs.copyFileSync('docs/MAP_SURFACES.md','dist/MAP_SURFACES.md');
           fs.copyFileSync('data/map-surfaces-audit.json','dist/map-surfaces-audit.json');
-          fs.copyFileSync('docs/ADMIN1_OVERLAY_AUDIT.md','dist/MAP_DATA_SOURCE.md');
+          fs.copyFileSync('records/ADMIN1_OVERLAY_AUDIT.md','dist/MAP_DATA_SOURCE.md');
           fs.copyFileSync('data/natural-earth-admin1-base-audit.json','dist/map-data-audit.json');
           fs.writeFileSync('dist/THIRD_PARTY_NOTICES.txt',notices.join('\n'));
           NODE

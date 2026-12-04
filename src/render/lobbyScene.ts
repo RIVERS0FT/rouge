@@ -53,6 +53,12 @@ export class LobbyScene {
  private yaw=0;
  private seats:Seat[]=[];
  private lobbySeats:Seat[]=[];
+ // While a dialog covers the stage nothing draws, and the GPU work of loading (shader compiles, the
+ // environment capture, commander models) waits for it to close: a campaign started straight from
+ // the deployment never pays for a room nobody saw.
+ private paused=false;
+ private pendingSeats:Seat[]|null=null;
+ private reveal:(()=>void)[]=[];
  private officers=new Map<number,Officer>();
  private room?:THREE.Object3D;
  private environment:THREE.WebGLRenderTarget;
@@ -130,7 +136,10 @@ export class LobbyScene {
   if(this.closed){lightmap.dispose();return;}
   this.lightmap=lightmap;lightRoom(gltf.scene,lightmap,lighting);placeSun(this.sun,gltf.scene,lighting);
   this.scene.add(gltf.scene);
+  await this.revealed();
+  if(this.closed)return;
   await this.compile(this.scene);
+  await this.revealed();
   if(this.closed)return;
   this.captureEnvironment();
   this.frame=frame;this.invalidate();
@@ -170,9 +179,22 @@ export class LobbyScene {
  }
  private invalidate(layout=true){
   if(layout)this.layoutDirty=true;
-  if(!this.closed&&!this.animation)this.animation=requestAnimationFrame(()=>{this.animation=0;this.draw();});
+  if(!this.closed&&!this.paused&&!this.animation)this.animation=requestAnimationFrame(()=>{this.animation=0;this.draw();});
  }
+ /** A dialog over the lobby stops the idle animation, drawing and commander rebuilds until it closes. */
+ setPaused(paused:boolean){
+  if(this.paused===paused)return;
+  this.paused=paused;this.canvas.dataset.renderPaused=String(paused);
+  if(paused){cancelAnimationFrame(this.animation);this.animation=0;return;}
+  this.lastDraw=0;
+  for(const resolve of this.reveal.splice(0))resolve();
+  const seats=this.pendingSeats;this.pendingSeats=null;
+  if(seats)this.setSeats(seats);else this.invalidate();
+ }
+ /** Resolves once no dialog covers the stage (at once if none does), or when the scene closes. */
+ private revealed(){return this.paused&&!this.closed?new Promise<void>(resolve=>this.reveal.push(resolve)):Promise.resolve();}
  setSeats(seats:Seat[]){
+  if(this.paused){this.pendingSeats=seats;return;}
   this.seats=seats;
   if(!this.editor)this.lobbySeats=seats;
   for(const [id,officer] of this.officers)if(!seats.some(s=>s.id===id))this.remove(id,officer);
@@ -187,6 +209,8 @@ export class LobbyScene {
     if(this.closed||this.officers.get(seat.id)!==entry){disposeCommander(model);return;}
     model.scale.multiplyScalar(.01);
     model.traverse(part=>{if(part instanceof THREE.Mesh){part.castShadow=true;part.receiveShadow=true;}});
+    await this.revealed();
+    if(this.closed||this.officers.get(seat.id)!==entry){disposeCommander(model);return;}
     await this.compile(model,this.scene);
     if(this.closed||this.officers.get(seat.id)!==entry){disposeCommander(model);return;}
     if(entry.model){this.scene.remove(entry.model);disposeCommander(entry.model);}
@@ -199,7 +223,7 @@ export class LobbyScene {
   this.officers.delete(id);if(officer.model){this.scene.remove(officer.model);disposeCommander(officer.model);}
  }
  private draw(){
-  if(!this.frame||this.closed)return;
+  if(!this.frame||this.closed||this.paused)return;
   const width=this.canvas.clientWidth,height=this.canvas.clientHeight;if(!width||!height)return;
   const now=performance.now(),elapsed=this.lastDraw?Math.min((now-this.lastDraw)/1000,.1):0;
   this.lastDraw=now;
@@ -285,6 +309,7 @@ export class LobbyScene {
  }
  dispose(){
   this.closed=true;cancelAnimationFrame(this.animation);this.observer.disconnect();this.controller.abort();
+  for(const resolve of this.reveal.splice(0))resolve();
   for(const [id,officer] of this.officers)this.remove(id,officer);
   if(this.room)disposeRoom(this.room);
   this.lightmap?.dispose();

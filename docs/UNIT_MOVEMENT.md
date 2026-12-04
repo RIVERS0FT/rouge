@@ -1,5 +1,7 @@
 # Smooth unit presentation
 
+**职责**　维护 2D 与 3D 的部队可见性、位置插值、视角切换和重绘时机。权威行军位置由 [陆海寻路](TERRAIN_NAVIGATION.md) 和 [兵团碰撞](UNIT_COLLISION.md) 决定。
+
 Movement, combat, pathfinding, collision, save data and LAN frames are unchanged.
 Only the renderer stores short-lived position history keyed by unit ID.
 

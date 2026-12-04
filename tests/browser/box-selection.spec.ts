@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
 import {saveOrders,worldView} from './map-orders.ts';
+import {openArchives} from './lobby.ts';
 
 test('left drag selects friendly forces, middle drag pans, and right click orders the group',async({page})=>{
  test.setTimeout(180000);
@@ -8,7 +9,7 @@ test('left drag selects friendly forces, middle drag pans, and right click order
  await page.addInitScript(({key,value})=>{
   localStorage.setItem(key,value);localStorage.setItem('rouge.dispatch-fraction','0.5');
  },fixture);
- await page.goto('/');await page.getByTestId('open-saves').click();
+ await page.goto('/');await openArchives(page);
  await page.locator('.save-card').filter({hasText:'Garrison regression fixture'}).getByRole('button',{name:'载入',exact:true}).click();
  const canvas=page.locator('.world canvas');
  await expect(page.locator('.app')).toHaveAttribute('data-local-ready','true',{timeout:60000});

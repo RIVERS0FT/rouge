@@ -87,6 +87,7 @@
  #province-panel .province-summary dt,#province-panel .province-meta,#province-panel .production-line>span{font-size:12px}
  #province-panel .province-production select{min-height:44px;font-size:16px}
  #province-panel .territory-manage-trigger{min-height:44px;font-size:14px}
+ #province-panel .merge-option,#province-panel .merge-all,#province-panel .merge-split{min-height:44px;font-size:14px}
 
  /* Keep the same framed portrait, scaled at the lower-left anchor. */
  .is-game .commander-portrait{left:var(--m-left);bottom:var(--m-bottom);width:var(--portrait-w);height:var(--portrait-h)}
@@ -150,10 +151,6 @@
  .lobby-body .section-ribbon{margin:16px -16px 10px}
  .lobby-footer{padding:10px 16px 12px}
  .room-code{font-size:30px}
- .setup-mode{margin-bottom:14px}
- .setup-join{margin-bottom:14px}
- .setup-join input{font-size:26px}
- .setup-mode button{min-height:46px;font-size:15px}
 
  /* Start screen keeps its left-aligned column. The loading line sits below it
     until the runtime is ready; after that the plate may use the full height. */
@@ -167,7 +164,9 @@
 /* Narrow phones give the launch the full width. The room's connection state joins the plate's flow, and its
    footer buttons share the row. */
 @media (max-width:560px){
- .setup-mode button{gap:8px;padding:6px 8px;letter-spacing:.04em}
+ /* A room's seats move under its host, beside the flag. */
+ .room-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:2px}
+ .room-row-seats{grid-column:2/-1;grid-row:2;font-size:11.5px}
  /* Narrow cards give their name tag the full width so whole words fit. */
  .unit-choice .unit-name{left:4px;right:4px;top:4px;max-width:none;padding:2px 3px;text-align:center;font-size:10.5px;overflow-wrap:break-word}
  .setup-footer{flex-direction:column;align-items:stretch}
